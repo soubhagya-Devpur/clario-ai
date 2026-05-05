@@ -9,14 +9,31 @@
 
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, sans-serif;
-  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 25%, #4c1d95 50%, #5b21b6 75%, #6d28d9 100%);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background:
+    radial-gradient(circle at 20% 80%, rgba(45, 212, 191, 0.14), transparent 34%),
+    radial-gradient(circle at 85% 15%, rgba(217, 70, 239, 0.18), transparent 32%),
+    linear-gradient(135deg, #17153f 0%, #29256f 32%, #52208f 68%, #681bb0 100%);
   min-height: 100vh;
   overflow-x: hidden;
+  color: #f8fafc;
 }
 
 #root {
   min-height: 100vh;
+}
+
+.app-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent 80%);
 }
 
 /* ===== Glassmorphism Card ===== */
@@ -25,7 +42,7 @@ body {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 24px;
+  border-radius: 20px;
   box-shadow:
     0 8px 32px rgba(0, 0, 0, 0.3),
     0 0 0 1px rgba(255, 255, 255, 0.05) inset;
@@ -36,7 +53,7 @@ body {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 16px;
+  border-radius: 14px;
 }
 
 /* ===== Slide Transition ===== */
@@ -82,7 +99,7 @@ body {
 .input-field {
   background: rgba(255, 255, 255, 0.07);
   border: 1.5px solid rgba(167, 139, 250, 0.3);
-  border-radius: 14px;
+  border-radius: 12px;
   color: #f3f4f6;
   transition: all 0.25s ease;
   outline: none;
@@ -190,16 +207,6 @@ body {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
-}
-
-/* ===== Floating orbs background decoration ===== */
-.orb {
-  position: fixed;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.25;
-  pointer-events: none;
-  z-index: 0;
 }
 
 /* ===== Autoplay progress bar ===== */

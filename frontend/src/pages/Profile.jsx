@@ -3,32 +3,40 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getUserHistory } from '../services/api';
 import Spinner from '../components/Spinner';
 
+function getStoredProfileUser() {
+  try {
+    return JSON.parse(localStorage.getItem('clario_user'));
+  } catch {
+    localStorage.removeItem('clario_user');
+    return null;
+  }
+}
+
 export default function Profile() {
-  const [user, setUser] = useState(null);
+  const [user] = useState(getStoredProfileUser);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
-    const userData = localStorage.getItem('clario_user');
-    if (userData) {
-      const parsedUser = JSON.parse(userData);
-      setUser(parsedUser);
-      
-      // Fetch history
-      getUserHistory(parsedUser._id || parsedUser.id)
-        .then((data) => {
-          setHistory(data);
-          setLoading(false);
-        })
-        .catch((err) => {
-          console.error('Failed to load history:', err);
-          setLoading(false);
-        });
-    } else {
+    if (!user) {
       navigate('/login');
     }
-  }, [navigate]);
+  }, [user, navigate]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    getUserHistory(user._id || user.id)
+      .then((data) => {
+        setHistory(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load history:', err);
+        setLoading(false);
+      });
+  }, [user]);
 
   const handleLogout = () => {
     localStorage.removeItem('clario_user');
@@ -43,16 +51,6 @@ export default function Profile() {
 
   return (
     <div className="flex flex-col items-center min-h-screen px-4 py-12 relative z-10 w-full max-w-4xl mx-auto">
-      {/* Decorative background orbs */}
-      <div
-        className="orb w-[500px] h-[500px] top-[-150px] right-[-150px] fixed -z-10"
-        style={{ background: 'radial-gradient(circle, #7c3aed, transparent)' }}
-      />
-      <div
-        className="orb w-[400px] h-[400px] bottom-[-100px] left-[-100px] fixed -z-10"
-        style={{ background: 'radial-gradient(circle, #a21caf, transparent)' }}
-      />
-
       <div className="flex w-full items-center justify-between mb-10 animate-fade-in">
         <h1 className="text-3xl md:text-4xl font-extrabold text-white leading-tight">
           Your <span className="gradient-text">Profile</span>
@@ -77,9 +75,9 @@ export default function Profile() {
         {/* User Card */}
         <div className="glass-card p-8 text-center h-fit md:col-span-1">
           <div className="w-24 h-24 bg-purple-600/30 rounded-full flex items-center justify-center text-4xl font-extrabold text-white mx-auto mb-5 border-2 border-purple-400/50 shadow-xl shadow-purple-900/20">
-            {user.name.charAt(0).toUpperCase()}
+            {user.name?.charAt(0).toUpperCase() || 'U'}
           </div>
-          <h2 className="text-2xl font-bold text-white mb-1">{user.name}</h2>
+          <h2 className="text-2xl font-bold text-white mb-1">{user.name || 'User'}</h2>
           <p className="text-purple-300 text-sm mb-6 bg-purple-900/20 py-1 px-3 rounded-full inline-block border border-purple-500/20">
             {user.email}
           </p>
@@ -107,7 +105,7 @@ export default function Profile() {
                       {item.question}
                     </h4>
                     <p className="text-purple-300/60 text-xs">
-                      {new Date(item.createdAt).toLocaleDateString()} • {item.slides.length} slides
+                      {new Date(item.createdAt).toLocaleDateString()} - {item.slides.length} slides
                     </p>
                   </div>
                   <button 

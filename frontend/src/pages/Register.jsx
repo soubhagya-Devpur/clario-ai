@@ -29,7 +29,7 @@ export default function Register() {
       } else {
         setError(data.error || 'Registration failed');
       }
-    } catch (err) {
+    } catch {
       setError('Network error. Please try again.');
     } finally {
       setLoading(false);
@@ -86,7 +86,7 @@ export default function Register() {
               required
               minLength={6}
               className="input-field w-full px-5 py-3 text-base"
-              placeholder="••••••••"
+              placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />

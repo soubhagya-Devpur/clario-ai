@@ -19,7 +19,7 @@ export default function Spinner() {
           Generating your explanation...
         </p>
         <p className="text-purple-400 text-sm mt-1 font-medium">
-          AI is crafting your slides ✨
+          AI is crafting your slides
         </p>
       </div>
 

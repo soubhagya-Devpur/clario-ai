@@ -28,7 +28,7 @@ export default function Login() {
       } else {
         setError(data.error || 'Login failed');
       }
-    } catch (err) {
+    } catch {
       setError('Network error. Please try again.');
     } finally {
       setLoading(false);
@@ -70,7 +70,7 @@ export default function Login() {
               type="password"
               required
               className="input-field w-full px-5 py-3 text-base"
-              placeholder="••••••••"
+              placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />

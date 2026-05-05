@@ -14,8 +14,8 @@ const api = axios.create({
  * @param {string} [userId] - Optional user ID for saving history
  * @returns {Promise<Array<{title: string, content: string}>>}
  */
-export async function explainQuestion(question, userId) {
-  const response = await api.post('/explain', { question, userId });
+export async function explainQuestion(question, userId, mode = 'explain') {
+  const response = await api.post('/explain', { question, userId, mode });
   return response.data.slides;
 }
 

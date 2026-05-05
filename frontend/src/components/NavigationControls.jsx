@@ -126,7 +126,7 @@ export default function NavigationControls({ current, total, onPrev, onNext, onR
 
       {/* Keyboard hint */}
       <p className="text-center text-purple-500/40 text-xs">
-        Tip: Use ← → arrow keys to navigate slides
+        Tip: Use Left and Right arrow keys to navigate slides
       </p>
     </div>
   );

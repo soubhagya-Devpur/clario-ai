@@ -7,7 +7,8 @@ const { addHistoryItem } = require('./historyController');
  * Response: { slides: Array<{title, content}> }
  */
 async function generateExplanation(req, res) {
-  const { question, userId } = req.body;
+  const { question, userId, mode } = req.body;
+  const normalizedMode = mode === 'code' ? 'code' : 'explain';
 
   // Validate input
   if (!question || typeof question !== 'string' || question.trim().length === 0) {
@@ -19,7 +20,7 @@ async function generateExplanation(req, res) {
   }
 
   try {
-    const slides = await getExplanationSlides(question.trim());
+    const slides = await getExplanationSlides(question.trim(), normalizedMode);
     
     // Save to history if userId is provided
     if (userId) {

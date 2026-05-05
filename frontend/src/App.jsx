@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import InputBox from './components/InputBox';
 import SlideCard from './components/SlideCard';
+import ChatView from './components/ChatView';
 import NavigationControls from './components/NavigationControls';
 import Spinner from './components/Spinner';
 import { explainQuestion } from './services/api';
@@ -9,31 +10,38 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
 
+function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('clario_user'));
+  } catch {
+    localStorage.removeItem('clario_user');
+    return null;
+  }
+}
+
 function ExplainerApp() {
-  const [view, setView] = useState('home'); // 'home' | 'loading' | 'slides'
-  const [slides, setSlides] = useState([]);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const historyItem = location.state?.viewSlides;
+
+  const [view, setView] = useState(historyItem ? 'slides' : 'home'); // 'home' | 'loading' | 'slides'
+  const [slides, setSlides] = useState(() => historyItem?.slides || []);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [direction, setDirection] = useState('right');
   const [error, setError] = useState(null);
-  const [questionTitle, setQuestionTitle] = useState('');
-  const navigate = useNavigate();
-  const location = useLocation();
+  const [questionTitle, setQuestionTitle] = useState(historyItem?.question || '');
+  const [mode, setMode] = useState('explain');
+  const [loading, setLoading] = useState(false);
 
-  const user = JSON.parse(localStorage.getItem('clario_user'));
+  const user = getStoredUser();
 
   // Load history item if navigated from Profile
   useEffect(() => {
-    if (location.state?.viewSlides) {
-      const historyItem = location.state.viewSlides;
-      setQuestionTitle(historyItem.question);
-      setSlides(historyItem.slides);
-      setCurrentSlide(0);
-      setDirection('right');
-      setView('slides');
+    if (historyItem) {
       // Clear state so a refresh goes back to home
       window.history.replaceState({}, document.title);
     }
-  }, [location.state]);
+  }, [historyItem]);
 
   // If not logged in, redirect to login
   useEffect(() => {
@@ -43,13 +51,15 @@ function ExplainerApp() {
   }, [user, navigate]);
 
   // Handle question generation
-  const handleGenerate = async (question) => {
+  const handleGenerate = async (question, selectedMode) => {
     setError(null);
+    setMode(selectedMode);
     setQuestionTitle(question);
+    setLoading(true);
     setView('loading');
 
     try {
-      const data = await explainQuestion(question, user?._id || user?.id);
+      const data = await explainQuestion(question, user?._id || user?.id, selectedMode);
       setSlides(data);
       setCurrentSlide(0);
       setDirection('right');
@@ -62,6 +72,8 @@ function ExplainerApp() {
         'Something went wrong. Please try again.';
       setError(msg);
       setView('home');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -104,22 +116,11 @@ function ExplainerApp() {
 
   if (!user) return null; // Avoid flicker before redirect
 
-  return (
-    <div className="relative min-h-screen overflow-hidden">
-      {/* Decorative background orbs */}
-      <div
-        className="orb w-[500px] h-[500px] top-[-150px] right-[-150px]"
-        style={{ background: 'radial-gradient(circle, #7c3aed, transparent)' }}
-      />
-      <div
-        className="orb w-[400px] h-[400px] bottom-[-100px] left-[-100px]"
-        style={{ background: 'radial-gradient(circle, #a21caf, transparent)' }}
-      />
-      <div
-        className="orb w-[300px] h-[300px] top-[40%] left-[30%]"
-        style={{ background: 'radial-gradient(circle, #4f46e5, transparent)', opacity: 0.15 }}
-      />
+  const shouldRenderChat =
+    mode === 'code' || slides.some((slide) => /```/.test(slide.content));
 
+  return (
+    <div className="app-shell relative min-h-screen overflow-hidden">
       {/* Top Bar with Profile Link */}
       <div className="absolute top-0 right-0 p-4 z-50 flex items-center gap-4 animate-fade-in">
         <button 
@@ -127,9 +128,9 @@ function ExplainerApp() {
           className="btn-nav px-4 py-2 text-sm text-purple-300 hover:text-white flex items-center gap-2"
         >
           <div className="w-6 h-6 rounded-full bg-purple-600/50 flex items-center justify-center text-xs font-bold text-white border border-purple-400/30">
-            {user.name.charAt(0).toUpperCase()}
+            {user.name?.charAt(0).toUpperCase() || 'U'}
           </div>
-          {user.name}
+          {user.name || 'User'}
         </button>
       </div>
 
@@ -137,8 +138,10 @@ function ExplainerApp() {
       {view === 'home' && (
         <InputBox
           onGenerate={handleGenerate}
-          loading={false}
+          loading={loading}
           error={error}
+          mode={mode}
+          onModeChange={setMode}
         />
       )}
 
@@ -150,7 +153,7 @@ function ExplainerApp() {
               Processing your doubt
             </p>
             <p className="text-white text-xl font-bold mb-6 leading-snug">
-              "{questionTitle}"
+              {questionTitle}
             </p>
             <Spinner />
           </div>
@@ -158,13 +161,17 @@ function ExplainerApp() {
       )}
 
       {/* Slides View */}
-      {view === 'slides' && slides.length > 0 && (
+      {view === 'slides' && slides.length > 0 && shouldRenderChat && (
+        <ChatView question={questionTitle} slides={slides} onRestart={handleRestart} />
+      )}
+
+      {view === 'slides' && slides.length > 0 && !shouldRenderChat && (
         <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 relative z-10">
           {/* Header */}
           <div className="text-center mb-8 animate-fade-in">
             <div className="inline-flex items-center gap-2 glass-card-inner px-4 py-2 mb-4">
               <span className="text-purple-300 text-xs font-semibold tracking-widest uppercase">
-                🎬 Your Video Explanation
+                Here's information
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-bold text-white max-w-xl mx-auto leading-snug">
