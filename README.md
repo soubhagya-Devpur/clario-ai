@@ -1,4 +1,4 @@
- # 🚀 Clario – AI-Powered Learning & Explanation Platform
+ # Clario – AI-Powered Learning & Explanation Platform
 
 <p align="center">
   <strong>Transform complex topics into clear, engaging, and easy-to-understand explanations using Artificial Intelligence.</strong>
@@ -10,7 +10,7 @@
 
 ---
 
-## 🌟 Overview
+##  Overview
 
 Clario is an AI-powered educational platform designed to simplify complex concepts across various domains including Computer Science, Technology, Science, Business, and more.
 
@@ -20,7 +20,7 @@ The platform focuses on improving learning efficiency by converting difficult su
 
 ---
 
-## ✨ Key Features
+##  Key Features
 
 ### 🤖 AI-Powered Explanations
 
