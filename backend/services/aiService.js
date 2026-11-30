@@ -48,7 +48,7 @@ The content may include markdown code fences when returning examples. Always pro
         content: prompt,
       },
     ],
-    model: 'llama-3.1-8b-instant',
+    model: 'openai/gpt-oss-20b',
     temperature: 0.45,
     max_tokens: mode === 'code' ? 1400 : 1100,
   });

@@ -11,9 +11,9 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware — allow any localhost origin (Vite may use 5173, 5174, etc.)
 app.use(cors({
-  origin: /^http:\/\/localhost:\d+$/,
+  origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/],
   methods: ['GET', 'POST'],
-  allowedHeaders: ['Content-Type'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json());
 
@@ -34,7 +34,7 @@ app.get('/api/test-key', async (req, res) => {
     const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
     const completion = await groq.chat.completions.create({
       messages: [{ role: 'user', content: 'Say "API key works!" in 5 words max.' }],
-      model: 'llama-3.1-8b-instant',
+      model: 'openai/gpt-oss-20b',
     });
     const text = completion.choices[0]?.message?.content;
     return res.json({ success: true, response: text });

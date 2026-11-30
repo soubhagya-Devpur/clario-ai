@@ -44,7 +44,7 @@ export default function NavigationControls({ current, total, onPrev, onNext, onR
     <div className="w-full max-w-2xl mx-auto mt-6 flex flex-col gap-4">
       {/* Autoplay progress bar */}
       {autoplay && (
-        <div className="h-0.5 w-full bg-white/10 rounded-full overflow-hidden">
+        <div className="h-0.5 w-full bg-zinc-200 rounded-full overflow-hidden">
           <div key={autoplayKey} className="autoplay-bar" style={{ animationDuration: '3.5s' }} />
         </div>
       )}
@@ -72,13 +72,13 @@ export default function NavigationControls({ current, total, onPrev, onNext, onR
             onClick={toggleAutoplay}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition-all duration-200
               ${autoplay
-                ? 'bg-purple-600/40 border-purple-400/60 text-purple-200'
-                : 'bg-white/5 border-white/10 text-purple-400 hover:border-purple-400/40 hover:text-purple-300'
+                ? 'bg-zinc-900 border-zinc-900 text-white'
+                : 'bg-white border-zinc-200 text-zinc-600 hover:border-zinc-400 hover:text-zinc-900'
               }`}
           >
             {autoplay ? (
               <>
-                <span className="w-2 h-2 rounded-sm bg-purple-300 block" />
+                <span className="w-2 h-2 rounded-sm bg-white block" />
                 Stop
               </>
             ) : (
@@ -92,7 +92,7 @@ export default function NavigationControls({ current, total, onPrev, onNext, onR
           </button>
 
           {/* Slide counter */}
-          <span className="text-purple-400 text-xs font-medium">
+          <span className="text-zinc-500 text-xs font-medium">
             {current + 1} of {total}
           </span>
         </div>
@@ -125,7 +125,7 @@ export default function NavigationControls({ current, total, onPrev, onNext, onR
       </div>
 
       {/* Keyboard hint */}
-      <p className="text-center text-purple-500/40 text-xs">
+      <p className="text-center text-zinc-500 text-xs">
         Tip: Use Left and Right arrow keys to navigate slides
       </p>
     </div>

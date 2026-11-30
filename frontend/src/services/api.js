@@ -1,12 +1,22 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://localhost:5000/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30000, // 30 second timeout for AI responses
+  timeout: 60000,
 });
+
+export async function registerUser(name, email, password) {
+  const response = await api.post('/auth/register', { name, email, password });
+  return response.data;
+}
+
+export async function loginUser(email, password) {
+  const response = await api.post('/auth/login', { email, password });
+  return response.data;
+}
 
 /**
  * Send a question to the backend and receive slide data.

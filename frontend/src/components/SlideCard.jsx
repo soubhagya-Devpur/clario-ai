@@ -1,3 +1,20 @@
+import ReactMarkdown from 'react-markdown';
+import CodeBlock from './CodeBlock';
+import { extractCodeBlock, splitOutputFromCode } from './markdownUtils';
+
+const markdownComponents = {
+  p: ({ children }) => (
+    <p className="mb-4 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{children}</p>
+  ),
+  strong: ({ children }) => <strong className="font-semibold text-zinc-900">{children}</strong>,
+  ul: ({ children }) => <ul className="markdown-list mb-4 ml-6 list-disc space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="markdown-list mb-4 ml-6 list-decimal space-y-1">{children}</ol>,
+  li: ({ children }) => <li className="pl-1">{children}</li>,
+  code: ({ children }) => (
+    <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-sm text-zinc-900">{children}</code>
+  ),
+};
+
 /**
  * SlideCard - Displays a single explanation slide.
  * @param {object} slide - { title: string, content: string }
@@ -15,69 +32,49 @@ export default function SlideCard({ slide, index, total, direction = 'right' }) 
       if (!part) return null;
 
       if (part.startsWith('```')) {
-        const code = part.replace(/^```[a-zA-Z0-9_-]*\n?/, '').replace(/```$/, '').trim();
+        const { language, code: rawCode } = extractCodeBlock(part);
+        const { code, output } = splitOutputFromCode(rawCode);
 
         return (
-          <pre
-            key={idx}
-            className="mb-4 overflow-x-auto rounded-2xl bg-slate-950/90 p-4 font-mono text-sm leading-relaxed text-slate-100"
-          >
-            <code>{code}</code>
-          </pre>
+          <div key={idx} className="code-block-group">
+            {code && <CodeBlock code={code} language={language} />}
+            {output && <CodeBlock code={output} language="EXPECTED OUTPUT" variant="output" />}
+          </div>
         );
       }
 
-      return part
-        .split(/\n\n+/)
-        .map((paragraph) => paragraph.trim())
-        .filter(Boolean)
-        .map((paragraph, paragraphIndex) => (
-          <p
-            key={`${idx}-${paragraphIndex}`}
-            className="mb-4 whitespace-pre-wrap text-base leading-relaxed text-purple-100 md:text-lg"
-          >
-            {paragraph}
-          </p>
-        ));
+      if (!part.trim()) return null;
+      const outputMatch = part.trim().match(/^(?:###?\s*)?output[:\s-]*\n?([\s\S]*)$/i);
+      if (outputMatch) {
+        return <CodeBlock key={idx} code={outputMatch[1].trim()} language="EXPECTED OUTPUT" variant="output" />;
+      }
+
+      return <ReactMarkdown key={idx} components={markdownComponents}>{part}</ReactMarkdown>;
     });
   };
 
   return (
     <div className={direction === 'right' ? 'slide-enter' : 'slide-enter-left'}>
-      <div className="glass-card mx-auto w-full max-w-2xl overflow-hidden">
-        <div
-          className="h-1.5 w-full"
-          style={{
-            background: `linear-gradient(90deg,
-              hsl(${(index * 47 + 260) % 360}, 80%, 65%),
-              hsl(${(index * 47 + 300) % 360}, 80%, 70%))`,
-          }}
-        />
+      <div className="glass-card mx-auto w-full max-w-2xl overflow-hidden border border-zinc-200 bg-white">
+        <div className="h-1.5 w-full bg-zinc-200" />
 
         <div className="p-6 md:p-10">
           <div className="mb-6 flex items-center justify-between">
             <span className="slide-badge">
               SLIDE {index + 1} / {total}
             </span>
-            <span className="rounded-full border border-purple-400/30 bg-purple-500/15 px-3 py-1 font-mono text-sm font-bold text-purple-100">
+            <span className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-mono text-sm font-bold text-zinc-600">
               {badgeNumber}
             </span>
           </div>
 
-          <h2 className="mb-5 text-2xl font-extrabold leading-tight text-white md:text-3xl">
+          <h2 className="mb-5 text-2xl font-extrabold leading-tight text-zinc-900 md:text-3xl">
             {slide.title}
           </h2>
 
-          <div
-            className="mb-6 h-px w-16 rounded-full"
-            style={{
-              background: `linear-gradient(90deg,
-                hsl(${(index * 47 + 260) % 360}, 80%, 65%),
-                transparent)`,
-            }}
-          />
+          <div className="mb-6 h-px w-16 rounded-full bg-zinc-200" />
 
-          <div>{renderSlideContent(slide.content)}</div>
+          <div className="text-zinc-700">{renderSlideContent(slide.content)}</div>
 
           <div className="mt-8 flex gap-1.5">
             {Array.from({ length: total }).map((_, i) => (

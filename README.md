@@ -1,78 +1,212 @@
 # Clario
 
-Clario is a full-stack AI learning assistant that turns a user's doubt or coding question into clear, structured explanations. It supports slide-style answers for concepts and chat-style answers for code, with authentication and saved history.
+[Live Demo](#) · [Screenshots](#)
 
-## Features
+Clario is an AI-powered learning and coding assistant that turns questions into structured explanations. Choose **Explain** for concept-focused slides or **Code** for code-oriented answers, then revisit saved explanations in your profile.
 
-- AI-generated explanations powered by Groq
-- Concept mode with slide-based answers
-- Code mode with formatted code blocks and output previews
-- User registration and login
-- Explanation history for each user
-- MongoDB support with a local JSON fallback for development
-- React, Vite, and Tailwind frontend
-- Express and Node.js backend
+## Key Features
+
+- **Explain and Code modes:** Explain prompts Groq for 3–5 concept slides; Code prompts for 1–3 code-focused cards.
+- **Structured answers:** The backend requests JSON slide objects (`title` and Markdown `content`) and validates the response before returning it.
+- **Two answer views:** Explanations use navigable slide cards; code responses and answers containing fenced code use a chat-style view.
+- **Slide controls:** Navigate with the left/right arrow keys, use the on-screen controls, or enable autoplay.
+- **Code presentation:** Markdown formatting, inline code, separate expected-output panels, and one-click copy buttons. Expected output is model-generated; Clario does not execute submitted code.
+- **Accounts:** Registration hashes passwords with bcryptjs. Login and registration return a JWT.
+- **Saved history:** Explanations submitted with a `userId` are associated with that user and displayed in Profile.
+- **Storage fallback:** User and history records are stored in MongoDB when Mongoose is connected, or in local JSON files otherwise.
+
+> **Authentication note:** The API currently issues JWTs but does not verify them on its routes. History and explanation endpoints are public and use a caller-supplied `userId`; add server-side authorization before deploying with private user data.
 
 ## Tech Stack
 
-- Frontend: React, Vite, Tailwind CSS, Axios, React Router
-- Backend: Node.js, Express, MongoDB, Mongoose, JWT, bcrypt
-- AI: Groq SDK
+| Area | Technologies |
+| --- | --- |
+| Frontend | React 19, Vite 8, Tailwind CSS 4, React Router 7, Axios, react-markdown |
+| Backend | Node.js, Express 4, CORS, dotenv |
+| AI integration | Groq SDK (`groq-sdk`), using the `openai/gpt-oss-20b` model ID |
+| Database and auth | MongoDB via Mongoose; local JSON fallback; bcryptjs password hashing; JSON Web Tokens via `jsonwebtoken` |
+
+The backend manifest also declares `@google/genai`, but the current runtime AI service uses Groq.
 
 ## Project Structure
 
 ```text
-backend/   Express API, authentication, history, and AI services
-frontend/  React application
+.
+├── .gitignore
+├── README.md
+├── package-lock.json
+├── package.json                 # Root placeholder; app scripts live in each package
+├── backend/
+│   ├── .env.example
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── server.js
+│   ├── controllers/
+│   │   ├── authController.js
+│   │   ├── explainController.js
+│   │   └── historyController.js
+│   ├── models/
+│   │   ├── History.js
+│   │   └── User.js
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── explain.js
+│   │   └── history.js
+│   ├── services/
+│   │   └── aiService.js
+│   ├── data/                    # Runtime JSON fallback; ignored by Git
+│   │   ├── history.json
+│   │   └── users.json
+│   ├── list-models.js
+│   └── test-sdk.js
+└── frontend/
+    ├── .env.example
+    ├── .gitignore
+    ├── package.json
+    ├── vite.config.js
+    ├── public/
+    │   ├── favicon.svg
+    │   └── icons.svg
+    └── src/
+        ├── App.jsx
+        ├── App.css
+        ├── index.css
+        ├── main.jsx
+        ├── assets/
+        │   ├── hero.png
+        │   ├── react.svg
+        │   └── vite.svg
+        ├── components/
+        │   ├── AuthenticatedHeader.jsx
+        │   ├── ChatView.jsx
+        │   ├── CodeBlock.jsx
+        │   ├── InputBox.jsx
+        │   ├── markdownUtils.js
+        │   ├── NavigationControls.jsx
+        │   ├── SlideCard.jsx
+        │   └── Spinner.jsx
+        ├── pages/
+        │   ├── Landing.jsx
+        │   ├── Login.jsx
+        │   ├── Profile.jsx
+        │   └── Register.jsx
+        └── services/
+            └── api.js
 ```
 
-## Getting Started
+## System Architecture & Engineering Decisions
 
-### Backend
+```text
+Browser (React)
+    │ Axios requests to /api
+    ▼
+Express API
+    │ POST /api/explain: question + mode
+    ▼
+Groq API ── returns JSON-formatted slide content
+    │
+    ▼
+Express parses and validates [{ title, content }, ...]
+    │                         │
+    │ response                └── if userId was supplied, save history:
+    ▼                                 MongoDB when connected
+Frontend renders cards                 otherwise backend/data/*.json
+```
+
+- `backend/services/aiService.js` prompts for JSON arrays with `title` and Markdown-friendly `content`. It extracts a JSON array from the model response, validates its shape, and returns a single raw-content answer card if parsing or validation fails.
+- Explain and Code modes use different prompts and requested response lengths. Code mode asks the model to include an `Output:` section; this is expected output, not a result produced by running the code.
+- Persistence checks whether Mongoose is connected when an operation runs. If it is not, the auth and history controllers read/write `backend/data/users.json` and `backend/data/history.json`.
+- Passwords are hashed with bcryptjs (10 salt rounds), and login/register responses include a JWT with a 30-day expiry. The token currently is not used to protect API routes.
+
+## API Endpoints
+
+All endpoints are currently public; there is no JWT-verification middleware. Requests and responses below show the relevant fields, not every possible error.
+
+| Method | Endpoint | Auth Required | Description | Sample request / response fields |
+| --- | --- | --- | --- | --- |
+| `GET` | `/` | No | API health check. | Response: `{ "status": "Clario API is running ..." }` |
+| `GET` | `/api/test-key` | No | Sends a short diagnostic prompt to Groq. | Response: `{ "success": true, "response": "..." }`; errors return `{ "success": false, "error": "..." }`. |
+| `POST` | `/api/auth/register` | No | Create an account and hash its password. | Request: `{ "name": "...", "email": "...", "password": "..." }`; response fields: `_id`, `name`, `email`, `token`. |
+| `POST` | `/api/auth/login` | No | Check credentials and issue a JWT. | Request: `{ "email": "...", "password": "..." }`; response fields: `_id`, `name`, `email`, `token`. |
+| `POST` | `/api/explain` | No | Generate answer cards; save history when `userId` is supplied. | Request fields: `question`, optional `userId`, `mode` (`explain` or `code`); response: `{ "slides": [{ "title": "...", "content": "..." }] }`. |
+| `GET` | `/api/history/:userId` | No | Return the selected user's explanations, newest first. | Response: `[{ "_id", "userId", "question", "slides", "createdAt" }]`. Mongoose records also include `updatedAt`; JSON fallback records do not. |
+
+## Local Setup & Installation
+
+### Prerequisites
+
+- Node.js and npm
+- A Groq API key for generating explanations
+- MongoDB is optional; when it is unavailable, the backend uses its JSON fallback files
+
+### 1. Clone the repository
+
+Replace `<repository-url>` with the URL of your Clario repository:
+
+```bash
+git clone <repository-url> clario
+cd clario
+```
+
+### 2. Install and configure the backend
 
 ```bash
 cd backend
 npm install
-copy .env.example .env
+cp .env.example .env
+```
+
+Edit `backend/.env` and set `GROQ_API_KEY` and a private `JWT_SECRET`. `MONGO_URI` defaults to `mongodb://127.0.0.1:27017/clario`; if MongoDB is not connected, the controllers use the local JSON fallback.
+
+Start the API:
+
+```bash
 npm run dev
 ```
 
-Update `backend/.env` with your own values before starting the server.
+The backend listens on port `5000` by default. `npm start` runs it without nodemon.
 
-### Frontend
+### 3. Install and start the frontend
+
+In a second terminal, from the repository root:
 
 ```bash
 cd frontend
 npm install
+cp .env.example .env
 npm run dev
 ```
 
-The frontend runs on Vite and expects the backend API at `http://localhost:5000/api`.
+Vite serves the frontend on its default development port and proxies `/api` to `http://127.0.0.1:5000`. The frontend defaults to `VITE_API_URL=/api`; set it to the deployed API base URL (including `/api`) when the proxy is not being used.
 
-## Environment Variables
+For either package in Windows PowerShell, run `Copy-Item .env.example .env` from that package directory instead of `cp .env.example .env`.
 
-Create `backend/.env` from `backend/.env.example`.
-
-```env
-GROQ_API_KEY=your_groq_api_key_here
-MONGO_URI=mongodb://127.0.0.1:27017/clario
-JWT_SECRET=replace_with_a_strong_secret
-PORT=5000
-```
-
-## Scripts
-
-Backend:
+Available frontend scripts:
 
 ```bash
-npm run dev
-npm start
-```
-
-Frontend:
-
-```bash
-npm run dev
-npm run build
 npm run lint
+npm run build
+npm run preview
 ```
+
+### Environment Variables
+
+| Variable | Location | Required | Description |
+| --- | --- | --- | --- |
+| `GROQ_API_KEY` | `backend/.env` | Yes, for AI generation | API key passed to the Groq SDK. |
+| `MONGO_URI` | `backend/.env` | No | MongoDB connection URI. Defaults to `mongodb://127.0.0.1:27017/clario`; local JSON files are used when Mongoose is not connected. |
+| `JWT_SECRET` | `backend/.env` | Set for deployment | Secret used to sign 30-day JWTs. The current code has a hard-coded fallback when unset; replace it with a strong private value. |
+| `PORT` | `backend/.env` | No | Express port; defaults to `5000`. |
+| `VITE_API_URL` | `frontend/.env` | No | Axios API base URL; defaults to `/api`. For a separately hosted API, use its base URL including `/api`. |
+
+The backend reads **`MONGO_URI`**, not `MONGODB_URI`. The checked-in `.env.example` files contain placeholders/defaults only; never commit real secrets.
+
+### Ignore Rules
+
+The root `.gitignore` ignores `.env` files, nested `node_modules/`, generated build directories, and the backend JSON fallback data. The frontend also has its own `node_modules` and local-file ignore rules. Confirm that real environment files remain ignored and `.env.example` files remain trackable before deployment.
+
+## Future Improvements
+
+1. Enforce JWT verification and per-user ownership checks on explanation and history endpoints.
+2. Stream generated responses so users can begin reading before the complete answer is ready.
+3. Add export to Markdown or PDF for saved explanations.

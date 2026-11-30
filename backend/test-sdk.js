@@ -1,15 +1,15 @@
 require('dotenv').config();
-const { GoogleGenAI } = require('@google/genai');
+const Groq = require('groq-sdk');
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 async function test() {
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-flash-latest',
-      contents: 'Say "API key works!" in 5 words max.',
+    const response = await groq.chat.completions.create({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: 'Say "API key works!" in 5 words max.' }],
     });
-    console.log("SUCCESS:", response.text);
+    console.log("SUCCESS:", response.choices[0]?.message?.content);
   } catch (err) {
     console.error("ERROR:", err.message);
   }

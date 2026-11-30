@@ -40,18 +40,24 @@ const isMongooseConnected = () => mongoose.connection.readyState === 1;
 const registerUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const normalizedName = typeof name === 'string' ? name.trim() : '';
 
-    if (!name || !email || !password) {
+    if (!normalizedName || !normalizedEmail || !password) {
       return res.status(400).json({ error: 'Please add all fields' });
+    }
+
+    if (typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
     }
 
     // Check if user exists
     let userExists;
     if (isMongooseConnected()) {
-      userExists = await User.findOne({ email });
+      userExists = await User.findOne({ email: normalizedEmail });
     } else {
       const users = getLocalUsers();
-      userExists = users.find(u => u.email === email);
+      userExists = users.find(u => u.email?.toLowerCase() === normalizedEmail);
     }
 
     if (userExists) {
@@ -67,15 +73,15 @@ const registerUser = async (req, res) => {
     if (isMongooseConnected()) {
       user = await User.create({
         name,
-        email,
+        email: normalizedEmail,
         password: hashedPassword,
       });
     } else {
       const users = getLocalUsers();
       user = {
         _id: Date.now().toString(),
-        name,
-        email,
+        name: normalizedName,
+        email: normalizedEmail,
         password: hashedPassword
       };
       // Provide an id alias since some frontend code checks user.id
@@ -106,14 +112,19 @@ const registerUser = async (req, res) => {
 const loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+    if (!normalizedEmail || typeof password !== 'string') {
+      return res.status(400).json({ error: 'Please add email and password' });
+    }
 
     // Check for user email
     let user;
     if (isMongooseConnected()) {
-      user = await User.findOne({ email });
+      user = await User.findOne({ email: normalizedEmail });
     } else {
       const users = getLocalUsers();
-      user = users.find(u => u.email === email);
+      user = users.find(u => u.email?.toLowerCase() === normalizedEmail);
     }
 
     if (user && (await bcrypt.compare(password, user.password))) {

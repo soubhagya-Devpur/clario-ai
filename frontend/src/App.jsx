@@ -5,10 +5,12 @@ import SlideCard from './components/SlideCard';
 import ChatView from './components/ChatView';
 import NavigationControls from './components/NavigationControls';
 import Spinner from './components/Spinner';
+import AuthenticatedHeader from './components/AuthenticatedHeader';
 import { explainQuestion } from './services/api';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
+import Landing from './pages/Landing';
 
 function getStoredUser() {
   try {
@@ -121,18 +123,7 @@ function ExplainerApp() {
 
   return (
     <div className="app-shell relative min-h-screen overflow-hidden">
-      {/* Top Bar with Profile Link */}
-      <div className="absolute top-0 right-0 p-4 z-50 flex items-center gap-4 animate-fade-in">
-        <button 
-          onClick={() => navigate('/profile')}
-          className="btn-nav px-4 py-2 text-sm text-purple-300 hover:text-white flex items-center gap-2"
-        >
-          <div className="w-6 h-6 rounded-full bg-purple-600/50 flex items-center justify-center text-xs font-bold text-white border border-purple-400/30">
-            {user.name?.charAt(0).toUpperCase() || 'U'}
-          </div>
-          {user.name || 'User'}
-        </button>
-      </div>
+      <AuthenticatedHeader user={user} />
 
       {/* Home / Input View */}
       {view === 'home' && (
@@ -147,12 +138,12 @@ function ExplainerApp() {
 
       {/* Loading View */}
       {view === 'loading' && (
-        <div className="flex flex-col items-center justify-center min-h-screen px-4 relative z-10 animate-fade-in">
+        <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10 animate-fade-in">
           <div className="glass-card w-full max-w-md p-10 text-center">
-            <p className="text-purple-300 text-sm font-semibold tracking-widest uppercase mb-2">
+            <p className="text-zinc-500 text-sm font-semibold tracking-widest uppercase mb-2">
               Processing your doubt
             </p>
-            <p className="text-white text-xl font-bold mb-6 leading-snug">
+            <p className="text-zinc-900 text-xl font-bold mb-6 leading-snug">
               {questionTitle}
             </p>
             <Spinner />
@@ -166,15 +157,15 @@ function ExplainerApp() {
       )}
 
       {view === 'slides' && slides.length > 0 && !shouldRenderChat && (
-        <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 relative z-10">
+        <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10">
           {/* Header */}
           <div className="text-center mb-8 animate-fade-in">
             <div className="inline-flex items-center gap-2 glass-card-inner px-4 py-2 mb-4">
-              <span className="text-purple-300 text-xs font-semibold tracking-widest uppercase">
+              <span className="text-zinc-500 text-xs font-semibold tracking-widest uppercase">
                 Here's information
               </span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-bold text-white max-w-xl mx-auto leading-snug">
+            <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 max-w-xl mx-auto leading-snug">
               {questionTitle}
             </h1>
           </div>
@@ -203,7 +194,7 @@ function ExplainerApp() {
           <button
             id="btn-back-home"
             onClick={handleRestart}
-            className="mt-6 text-purple-400/60 hover:text-purple-300 text-sm font-medium transition-colors duration-200 flex items-center gap-1"
+            className="mt-6 text-zinc-500 hover:text-zinc-900 text-sm font-medium transition-colors duration-200 flex items-center gap-1"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -220,11 +211,12 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/app" element={<ExplainerApp />} />
-        <Route path="/" element={<Navigate to="/app" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
