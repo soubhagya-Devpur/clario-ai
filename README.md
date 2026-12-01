@@ -38,7 +38,10 @@ The backend manifest also declares `@google/genai`, but the current runtime AI s
 ├── .gitignore
 ├── README.md
 ├── package-lock.json
-├── package.json                 # Root placeholder; app scripts live in each package
+├── package.json                 # Shared serverless dependencies
+├── vercel.json
+├── api/
+│   └── index.js                 # Vercel Express handler
 ├── backend/
 │   ├── .env.example
 │   ├── package-lock.json
@@ -47,18 +50,24 @@ The backend manifest also declares `@google/genai`, but the current runtime AI s
 │   ├── controllers/
 │   │   ├── authController.js
 │   │   ├── explainController.js
-│   │   └── historyController.js
+│   │   ├── historyController.js
+│   │   └── statsController.js
 │   ├── models/
 │   │   ├── History.js
+│   │   ├── Stats.js
 │   │   └── User.js
 │   ├── routes/
 │   │   ├── auth.js
 │   │   ├── explain.js
-│   │   └── history.js
+│   │   ├── history.js
+│   │   └── stats.js
 │   ├── services/
-│   │   └── aiService.js
+│   │   ├── aiService.js
+│   │   ├── dataDirectory.js
+│   │   └── statsService.js
 │   ├── data/                    # Runtime JSON fallback; ignored by Git
 │   │   ├── history.json
+│   │   ├── stats.json
 │   │   └── users.json
 │   ├── list-models.js
 │   └── test-sdk.js
@@ -110,15 +119,16 @@ Groq API ── returns JSON-formatted slide content
     │
     ▼
 Express parses and validates [{ title, content }, ...]
-    │                         │
-    │ response                └── if userId was supplied, save history:
-    ▼                                 MongoDB when connected
-Frontend renders cards                 otherwise backend/data/*.json
+    │                       │
+    │ response              ├── if userId was supplied, save history
+    ▼                       └── aggregate usage counters
+Frontend renders cards        MongoDB when connected
+                              otherwise local JSON; /tmp on Vercel
 ```
 
 - `backend/services/aiService.js` prompts for JSON arrays with `title` and Markdown-friendly `content`. It extracts a JSON array from the model response, validates its shape, and returns a single raw-content answer card if parsing or validation fails.
 - Explain and Code modes use different prompts and requested response lengths. Code mode asks the model to include an `Output:` section; this is expected output, not a result produced by running the code.
-- Persistence checks whether Mongoose is connected when an operation runs. If it is not, the auth and history controllers read/write `backend/data/users.json` and `backend/data/history.json`.
+- API requests await MongoDB connection when `MONGO_URI` is configured. Without a connection, auth, history, and stats use local JSON files; Vercel uses `/tmp/clario-data` because its deployment filesystem is read-only and `/tmp` is ephemeral.
 - Passwords are hashed with bcryptjs (10 salt rounds), and login/register responses include a JWT with a 30-day expiry. The token currently is not used to protect API routes.
 
 ## API Endpoints
@@ -133,6 +143,7 @@ All endpoints are currently public; there is no JWT-verification middleware. Req
 | `POST` | `/api/auth/login` | No | Check credentials and issue a JWT. | Request: `{ "email": "...", "password": "..." }`; response fields: `_id`, `name`, `email`, `token`. |
 | `POST` | `/api/explain` | No | Generate answer cards; save history when `userId` is supplied. | Request fields: `question`, optional `userId`, `mode` (`explain` or `code`); response: `{ "slides": [{ "title": "...", "content": "..." }] }`. |
 | `GET` | `/api/history/:userId` | No | Return the selected user's explanations, newest first. | Response: `[{ "_id", "userId", "question", "slides", "createdAt" }]`. Mongoose records also include `updatedAt`; JSON fallback records do not. |
+| `GET` | `/api/stats` | No | Return aggregate explanation, mode, signup, demo, and latency metrics. | Response includes `totalExplanations`, `explainModeCount`, `codeModeCount`, `demoLogins`, `registeredUsers`, and `avgLatencyMs`. |
 
 ## Local Setup & Installation
 
@@ -180,7 +191,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Vite serves the frontend on its default development port and proxies `/api` to `http://127.0.0.1:5000`. The frontend defaults to `VITE_API_URL=/api`; set it to the deployed API base URL (including `/api`) when the proxy is not being used.
+Vite serves the frontend on its default development port and proxies `/api` to `http://127.0.0.1:5000`. The frontend defaults to `VITE_API_URL=/api`; leave it unset on the same-origin Vercel deployment, or set it to a separate API base URL (including `/api`) when needed.
 
 For either package in Windows PowerShell, run `Copy-Item .env.example .env` from that package directory instead of `cp .env.example .env`.
 
@@ -197,12 +208,18 @@ npm run preview
 | Variable | Location | Required | Description |
 | --- | --- | --- | --- |
 | `GROQ_API_KEY` | `backend/.env` | Yes, for AI generation | API key passed to the Groq SDK. |
-| `MONGO_URI` | `backend/.env` | No | MongoDB connection URI. Defaults to `mongodb://127.0.0.1:27017/clario`; local JSON files are used when Mongoose is not connected. |
+| `MONGO_URI` | `backend/.env` / Vercel | Recommended for deployment | MongoDB connection URI. Defaults locally to `mongodb://127.0.0.1:27017/clario`; Vercel uses ephemeral `/tmp/clario-data` JSON fallback when unset. |
 | `JWT_SECRET` | `backend/.env` | Set for deployment | Secret used to sign 30-day JWTs. The current code has a hard-coded fallback when unset; replace it with a strong private value. |
 | `PORT` | `backend/.env` | No | Express port; defaults to `5000`. |
 | `VITE_API_URL` | `frontend/.env` | No | Axios API base URL; defaults to `/api`. For a separately hosted API, use its base URL including `/api`. |
 
 The backend reads **`MONGO_URI`**, not `MONGODB_URI`. The checked-in `.env.example` files contain placeholders/defaults only; never commit real secrets.
+
+### Deploy to Vercel
+
+The root `vercel.json` builds `frontend/` into `frontend/dist`, routes `/api/*` to the Express handler in `api/index.js`, and sends other paths to the React app for client-side routing. Root dependencies provide the backend packages to the serverless function.
+
+Connect the repository to Vercel with the repository root as the project root, then assign `clario-ai-beta.vercel.app` to the project in Vercel's Domains settings. Configure `GROQ_API_KEY` and `JWT_SECRET` as Vercel environment variables. Set `MONGO_URI` to a persistent MongoDB deployment for durable account, history, and stats storage; if it is omitted, the API uses `/tmp/clario-data`, which is temporary and not suitable for persistent production data. The frontend defaults to the same-origin `/api` path, so `VITE_API_URL` can remain unset.
 
 ### Ignore Rules
 

@@ -7,8 +7,9 @@ const fs = require('fs');
 const path = require('path');
 const { ensureDemoHistory } = require('./historyController');
 const { incrementStats } = require('../services/statsService');
+const { getDataDirectory } = require('../services/dataDirectory');
 
-const DATA_DIR = path.join(__dirname, '../data');
+const DATA_DIR = getDataDirectory();
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const DEMO_EMAIL = 'demo@clario.ai';
 const DEMO_NAME = 'Demo Explorer';

@@ -2,8 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const Stats = require('../models/Stats');
+const { getDataDirectory } = require('./dataDirectory');
 
-const DATA_DIR = path.join(__dirname, '../data');
+const DATA_DIR = getDataDirectory();
 const STATS_FILE = path.join(DATA_DIR, 'stats.json');
 const GLOBAL_STATS_ID = 'global';
 const DEFAULT_STATS = Object.freeze({

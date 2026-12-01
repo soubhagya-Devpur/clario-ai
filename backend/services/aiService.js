@@ -1,8 +1,16 @@
 const Groq = require('groq-sdk');
 
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
+let groq;
+
+function getGroqClient() {
+  if (!process.env.GROQ_API_KEY) {
+    throw new Error('Missing GROQ_API_KEY');
+  }
+  if (!groq) {
+    groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  }
+  return groq;
+}
 
 /**
  * Calls Groq and returns structured slide data for the given topic.
@@ -10,10 +18,6 @@ const groq = new Groq({
  * @returns {Promise<Array<{title: string, content: string}>>}
  */
 async function getExplanationSlides(question, mode = 'explain') {
-  if (!process.env.GROQ_API_KEY) {
-    throw new Error('Missing GROQ_API_KEY');
-  }
-
   const prompt = mode === 'code'
     ? `The user requested code or output. Answer directly with working code examples, clear explanations, and sample output for any code you generate.
 
@@ -37,7 +41,7 @@ Format your response as a JSON array of 3 to 5 slides. Each slide object must in
 
 The content may include markdown code fences when returning examples. Always produce a final answer, do not ask the user to ask again. Return ONLY the JSON array and nothing else.`;
 
-  const completion = await groq.chat.completions.create({
+  const completion = await getGroqClient().chat.completions.create({
     messages: [
       {
         role: 'system',

@@ -9,14 +9,55 @@ const statsRoutes = require('./routes/stats');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const DEFAULT_LOCAL_MONGO_URI = 'mongodb://127.0.0.1:27017/clario';
+let mongoConnectionPromise;
 
-// Middleware — allow any localhost origin (Vite may use 5173, 5174, etc.)
 app.use(cors({
   origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/],
   methods: ['GET', 'POST'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json());
+
+function ensureMongoConnection() {
+  if (mongoose.connection.readyState === 1) {
+    return Promise.resolve(true);
+  }
+
+  if (process.env.VERCEL && !process.env.MONGO_URI) {
+    return Promise.resolve(false);
+  }
+
+  if (!mongoConnectionPromise) {
+    const mongoUri = process.env.MONGO_URI || DEFAULT_LOCAL_MONGO_URI;
+    mongoConnectionPromise = mongoose.connect(mongoUri)
+      .then(() => {
+        console.log('✅ MongoDB Connected');
+        return true;
+      })
+      .catch((err) => {
+        if (!process.env.VERCEL) {
+          console.error('❌ MongoDB Connection Error:', err.message);
+          return false;
+        }
+
+        mongoConnectionPromise = null;
+        throw err;
+      });
+  }
+
+  return mongoConnectionPromise;
+}
+
+app.use('/api', async (_req, res, next) => {
+  try {
+    await ensureMongoConnection();
+    return next();
+  } catch (err) {
+    console.error('❌ MongoDB Connection Error:', err.message);
+    return res.status(503).json({ error: 'Database is unavailable.' });
+  }
+});
 
 // Routes
 app.use('/api', explainRoutes);
@@ -52,13 +93,12 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/clario').then(() => {
-  console.log('✅ MongoDB Connected');
-}).catch(err => {
-  console.error('❌ MongoDB Connection Error:', err.message);
-});
+if (!process.env.VERCEL) {
+  ensureMongoConnection();
+  app.listen(PORT, () => {
+    console.log(`✅ Server is running on http://localhost:${PORT}`);
+    console.log(`🔑 GROQ_API_KEY loaded: ${process.env.GROQ_API_KEY ? 'YES ✅' : 'NO ❌'}`);
+  });
+}
 
-app.listen(PORT, () => {
-  console.log(`✅ Server is running on http://localhost:${PORT}`);
-  console.log(`🔑 GROQ_API_KEY loaded: ${process.env.GROQ_API_KEY ? 'YES ✅' : 'NO ❌'}`);
-});
+module.exports = app;

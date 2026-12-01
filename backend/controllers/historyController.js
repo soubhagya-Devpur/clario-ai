@@ -2,8 +2,9 @@ const History = require('../models/History');
 const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
+const { getDataDirectory } = require('../services/dataDirectory');
 
-const DATA_DIR = path.join(__dirname, '../data');
+const DATA_DIR = getDataDirectory();
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
 const DEMO_HISTORY_ITEMS = [
   {
