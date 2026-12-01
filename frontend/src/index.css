@@ -263,9 +263,22 @@ body {
   text-decoration: none;
 }
 
-.authenticated-brand .brand-mark {
-  width: 30px;
-  height: 30px;
+.authenticated-brand-mark,
+.auth-page-brand-mark {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.auth-page-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 24px;
+  color: #0A0A0A;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.06em;
+  text-decoration: none;
 }
 
 .authenticated-header-actions {
@@ -498,20 +511,6 @@ body {
   font-weight: 650;
   letter-spacing: -0.06em;
   text-decoration: none;
-}
-
-.brand-mark {
-  width: 31px;
-  height: 31px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #E4E4E7;
-  border-radius: 50%;
-  font-family: Georgia, serif;
-  font-size: 23px;
-  font-style: italic;
-  font-weight: 400;
-  line-height: 1;
 }
 
 .landing-brand-mark {

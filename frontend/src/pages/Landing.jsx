@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginDemo } from '../services/api';
+import CFrameMark from '../components/CFrameMark';
 
 function updateTilt(event) {
   const { currentTarget, clientX, clientY } = event;
@@ -28,22 +29,7 @@ function getStoredUser() {
 }
 
 function LandingBrandMark() {
-  return (
-    <svg
-      className="landing-brand-mark"
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect x="6" y="2" width="16" height="6" rx="2.5" fill="#0A0A0A" />
-      <rect x="2" y="8" width="6" height="12" rx="2.5" fill="#0A0A0A" />
-      <rect x="6" y="20" width="16" height="6" rx="2.5" fill="#0A0A0A" />
-    </svg>
-  );
+  return <CFrameMark className="landing-brand-mark" size={28} />;
 }
 
 function ProductPreview() {

@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
+import CFrameMark from './CFrameMark';
 
 export default function AuthenticatedHeader({ user, onLogout }) {
   return (
     <header className="authenticated-header">
       <Link to="/app" className="authenticated-brand" aria-label="Clario app home">
-        <span className="brand-mark">c</span>
+        <CFrameMark className="authenticated-brand-mark" />
         <span>clario</span>
       </Link>
       <div className="authenticated-header-actions">

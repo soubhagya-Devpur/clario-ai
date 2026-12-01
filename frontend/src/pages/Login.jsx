@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import CFrameMark from '../components/CFrameMark';
 import { loginUser } from '../services/api';
 
 export default function Login() {
@@ -31,6 +32,10 @@ export default function Login() {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 relative z-10">
       <div className="text-center mb-10 animate-fade-in">
+        <Link to="/" className="auth-page-brand" aria-label="Clario home">
+          <CFrameMark className="auth-page-brand-mark" />
+          <span>clario</span>
+        </Link>
         <h1 className="text-4xl md:text-5xl font-extrabold text-zinc-900 leading-tight mb-4">
           Welcome back to <span className="gradient-text">Clario</span>
         </h1>
