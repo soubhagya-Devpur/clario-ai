@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const explainRoutes = require('./routes/explain');
 const authRoutes = require('./routes/auth');
 const historyRoutes = require('./routes/history');
+const statsRoutes = require('./routes/stats');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -21,6 +22,7 @@ app.use(express.json());
 app.use('/api', explainRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/history', historyRoutes);
+app.use('/api/stats', statsRoutes);
 
 // Health check
 app.get('/', (req, res) => {

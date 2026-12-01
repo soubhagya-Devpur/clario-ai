@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { ensureDemoHistory } = require('./historyController');
+const { incrementStats } = require('../services/statsService');
 
 const DATA_DIR = path.join(__dirname, '../data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -95,6 +96,12 @@ const registerUser = async (req, res) => {
     }
 
     if (user) {
+      try {
+        await incrementStats({ registeredUsers: 1 });
+      } catch (statsError) {
+        console.error('Registration stats tracking error:', statsError.message);
+      }
+
       res.status(201).json({
         _id: user._id || user.id,
         name: user.name,
@@ -192,6 +199,12 @@ const demoLogin = async (_req, res) => {
 
     const userId = user._id || user.id;
     await ensureDemoHistory(String(userId));
+
+    try {
+      await incrementStats({ demoLogins: 1 });
+    } catch (statsError) {
+      console.error('Demo login stats tracking error:', statsError.message);
+    }
 
     return res.json({
       _id: userId,

@@ -1,4 +1,5 @@
 const { getExplanationSlides } = require('../services/aiService');
+const { incrementStats } = require('../services/statsService');
 const { addHistoryItem } = require('./historyController');
 
 /**
@@ -20,7 +21,19 @@ async function generateExplanation(req, res) {
   }
 
   try {
+    const startedAt = Date.now();
     const slides = await getExplanationSlides(question.trim(), normalizedMode);
+    const responseTimeMs = Math.max(0, Date.now() - startedAt);
+
+    try {
+      await incrementStats({
+        totalExplanations: 1,
+        [normalizedMode === 'code' ? 'codeModeCount' : 'explainModeCount']: 1,
+        totalResponseTimeMs: responseTimeMs,
+      });
+    } catch (statsError) {
+      console.error('Explanation stats tracking error:', statsError.message);
+    }
     
     // Save to history if userId is provided
     if (userId) {
