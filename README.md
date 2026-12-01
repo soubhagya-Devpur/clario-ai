@@ -1,6 +1,7 @@
 # Clario
 
 [Live Demo](#) · [Screenshots](#)
+<img width="1050" height="710" alt="image" src="https://github.com/user-attachments/assets/14c6257e-6d45-4b6e-8899-76706080f49d" /> 
 
 Clario is an AI-powered learning and coding assistant that turns questions into structured explanations. Choose **Explain** for concept-focused slides or **Code** for code-oriented answers, then revisit saved explanations in your profile.
 
@@ -14,8 +15,10 @@ Clario is an AI-powered learning and coding assistant that turns questions into 
 - **Accounts:** Registration hashes passwords with bcryptjs. Login and registration return a JWT.
 - **Saved history:** Explanations submitted with a `userId` are associated with that user and displayed in Profile.
 - **Storage fallback:** User and history records are stored in MongoDB when Mongoose is connected, or in local JSON files otherwise.
+- **One-click Instant Demo:** Visitors can explore the full workspace immediately via **Try Instant Demo** without registering, logging into a pre-seeded demo account with sample Explain and Code history.
 
 > **Authentication note:** The API currently issues JWTs but does not verify them on its routes. History and explanation endpoints are public and use a caller-supplied `userId`; add server-side authorization before deploying with private user data.
+
 
 ## Tech Stack
 
