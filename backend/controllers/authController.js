@@ -2,11 +2,15 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { ensureDemoHistory } = require('./historyController');
 
 const DATA_DIR = path.join(__dirname, '../data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const DEMO_EMAIL = 'demo@clario.ai';
+const DEMO_NAME = 'Demo Explorer';
 
 // Helper to initialize local DB
 const initLocalDB = () => {
@@ -143,6 +147,64 @@ const loginUser = async (req, res) => {
   }
 };
 
+// @desc    Start a demo session with sample history
+// @route   POST /api/auth/demo
+// @access  Public
+const demoLogin = async (_req, res) => {
+  try {
+    let user;
+
+    if (isMongooseConnected()) {
+      user = await User.findOne({ email: DEMO_EMAIL });
+      if (!user) {
+        const password = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+        try {
+          user = await User.create({ name: DEMO_NAME, email: DEMO_EMAIL, password });
+        } catch (err) {
+          if (err.code !== 11000) throw err;
+          user = await User.findOne({ email: DEMO_EMAIL });
+          if (!user) throw err;
+        }
+      }
+
+      if (user.name !== DEMO_NAME) {
+        user.name = DEMO_NAME;
+        await user.save();
+      }
+    } else {
+      const users = getLocalUsers();
+      user = users.find((item) => item.email?.toLowerCase() === DEMO_EMAIL);
+      if (!user) {
+        user = {
+          _id: `demo-${Date.now()}`,
+          name: DEMO_NAME,
+          email: DEMO_EMAIL,
+          password: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
+        };
+        user.id = user._id;
+        users.push(user);
+        saveLocalUsers(users);
+      } else if (user.name !== DEMO_NAME) {
+        user.name = DEMO_NAME;
+        saveLocalUsers(users);
+      }
+    }
+
+    const userId = user._id || user.id;
+    await ensureDemoHistory(String(userId));
+
+    return res.json({
+      _id: userId,
+      name: user.name,
+      email: user.email,
+      token: generateToken(userId),
+    });
+  } catch (err) {
+    console.error('Demo Login Error:', err.message);
+    return res.status(500).json({ error: 'Could not start the demo. Please try again.' });
+  }
+};
+
 // Generate JWT
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'fallback_secret_key', {
@@ -153,5 +215,6 @@ const generateToken = (id) => {
 module.exports = {
   registerUser,
   loginUser,
+  demoLogin,
 };
 

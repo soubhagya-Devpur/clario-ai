@@ -18,6 +18,11 @@ export async function loginUser(email, password) {
   return response.data;
 }
 
+export async function loginDemo() {
+  const response = await api.post('/auth/demo');
+  return response.data;
+}
+
 /**
  * Send a question to the backend and receive slide data.
  * @param {string} question

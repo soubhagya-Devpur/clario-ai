@@ -5,6 +5,47 @@ const path = require('path');
 
 const DATA_DIR = path.join(__dirname, '../data');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+const DEMO_HISTORY_ITEMS = [
+  {
+    question: 'How do distributed systems reach consensus?',
+    slides: [
+      {
+        title: 'Agreement across nodes',
+        content: 'Consensus lets independent computers agree on one value, even when messages are delayed or a node goes offline.',
+      },
+      {
+        title: 'From proposal to decision',
+        content: 'Nodes exchange proposals and votes. Once a quorum agrees, the value is committed and shared by the system.',
+      },
+    ],
+  },
+  {
+    question: 'Why do databases use indexes?',
+    slides: [
+      {
+        title: 'A faster way to find data',
+        content: 'An index keeps selected values in an ordered structure so the database can locate matching rows without scanning every record.',
+      },
+      {
+        title: 'A space and speed trade-off',
+        content: 'Indexes use extra storage and take time to update, so they work best for fields that are searched or sorted often.',
+      },
+    ],
+  },
+  {
+    question: 'How does a cache stay fresh?',
+    slides: [
+      {
+        title: 'Keep a nearby copy',
+        content: 'A cache stores recently used data close to the application, reducing repeated work and speeding up reads.',
+      },
+      {
+        title: 'Refresh or expire',
+        content: 'A time-to-live, an explicit invalidation, or a version check helps replace stale values with current data.',
+      },
+    ],
+  },
+];
 
 // Helper to initialize local DB
 const initLocalDB = () => {
@@ -28,6 +69,33 @@ const saveLocalHistory = (historyArr) => {
 };
 
 const isMongooseConnected = () => mongoose.connection.readyState === 1;
+
+const ensureDemoHistory = async (userId) => {
+  if (isMongooseConnected()) {
+    const existing = await History.exists({ userId });
+    if (!existing) {
+      await History.insertMany(
+        DEMO_HISTORY_ITEMS.map((item) => ({ ...item, userId })),
+      );
+    }
+    return;
+  }
+
+  const historyArr = getLocalHistory();
+  if (historyArr.some((item) => String(item.userId) === String(userId))) {
+    return;
+  }
+
+  const createdAt = new Date().toISOString();
+  const timestamp = Date.now();
+  const demoHistory = DEMO_HISTORY_ITEMS.map((item, index) => ({
+    ...item,
+    _id: `demo-${timestamp}-${index + 1}`,
+    userId,
+    createdAt,
+  }));
+  saveLocalHistory([...historyArr, ...demoHistory]);
+};
 
 // Exported helper for explainController to save new history item
 const addHistoryItem = async (userId, question, slides) => {
@@ -80,5 +148,6 @@ const getHistory = async (req, res) => {
 
 module.exports = {
   addHistoryItem,
+  ensureDemoHistory,
   getHistory
 };
