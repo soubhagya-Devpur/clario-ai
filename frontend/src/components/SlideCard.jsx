@@ -1,4 +1,5 @@
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
 import FollowUpChips from './FollowUpChips';
 import { extractCodeBlock, splitOutputFromCode } from './markdownUtils';
@@ -11,6 +12,11 @@ const markdownComponents = {
   ul: ({ children }) => <ul className="markdown-list mb-4 ml-6 list-disc space-y-1">{children}</ul>,
   ol: ({ children }) => <ol className="markdown-list mb-4 ml-6 list-decimal space-y-1">{children}</ol>,
   li: ({ children }) => <li className="pl-1">{children}</li>,
+  table: ({ children }) => (
+    <div className="markdown-table-scroll">
+      <table className="markdown-table">{children}</table>
+    </div>
+  ),
   code: ({ children }) => (
     <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-sm text-zinc-900">{children}</code>
   ),
@@ -57,7 +63,11 @@ export default function SlideCard({
         return <CodeBlock key={idx} code={outputMatch[1].trim()} language="EXPECTED OUTPUT" variant="output" />;
       }
 
-      return <ReactMarkdown key={idx} components={markdownComponents}>{part}</ReactMarkdown>;
+      return (
+        <ReactMarkdown key={idx} components={markdownComponents} remarkPlugins={[remarkGfm]}>
+          {part}
+        </ReactMarkdown>
+      );
     });
   };
 
