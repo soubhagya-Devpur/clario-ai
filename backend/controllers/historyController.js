@@ -1,11 +1,13 @@
 const History = require('../models/History');
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 const fs = require('fs');
 const path = require('path');
 const { getDataDirectory } = require('../services/dataDirectory');
 
 const DATA_DIR = getDataDirectory();
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+const DEMO_EMAIL = 'demo@clario.ai';
 const VALID_DEPTHS = new Set(['beginner', 'intermediate', 'advanced']);
 const normalizeFollowUps = (followUps) => (
   Array.isArray(followUps)
@@ -161,14 +163,44 @@ const addHistoryItem = async (
 const getHistory = async (req, res) => {
   try {
     const { userId } = req.params;
+    let historyUserId = userId;
+    const authorization = req.headers.authorization;
     
+    if (authorization) {
+      const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+      if (!tokenMatch) {
+        return res.status(401).json({ message: 'Invalid authorization token.' });
+      }
+
+      let claims;
+      try {
+        claims = jwt.verify(tokenMatch[1], process.env.JWT_SECRET || 'fallback_secret_key');
+      } catch {
+        return res.status(401).json({ message: 'Invalid authorization token.' });
+      }
+
+      if (claims.isDemo === true) {
+        if (
+          typeof claims.email !== 'string'
+          || claims.email.toLowerCase() !== DEMO_EMAIL
+          || typeof claims.demoSessionId !== 'string'
+          || !claims.demoSessionId
+        ) {
+          return res.status(401).json({ message: 'Invalid demo session.' });
+        }
+        historyUserId = claims.demoSessionId;
+      } else if (typeof claims.id === 'string' && claims.id) {
+        historyUserId = claims.id;
+      }
+    }
+
     if (isMongooseConnected()) {
-      const history = await History.find({ userId }).sort({ createdAt: -1 });
+      const history = await History.find({ userId: historyUserId }).sort({ createdAt: -1 });
       return res.json(history.map(normalizeHistoryItem));
     } else {
       const historyArr = getLocalHistory();
       const userHistory = historyArr
-        .filter((item) => String(item.userId) === String(userId))
+        .filter((item) => String(item.userId) === String(historyUserId))
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .map(normalizeHistoryItem);
       return res.json(userHistory);

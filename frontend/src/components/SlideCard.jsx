@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
 import FollowUpChips from './FollowUpChips';
-import { extractCodeBlock, splitOutputFromCode } from './markdownUtils';
+import { extractCodeBlock, getSlideContentOrFallback, splitOutputFromCode } from './markdownUtils';
 
 const markdownComponents = {
   p: ({ children }) => (
@@ -40,7 +40,7 @@ export default function SlideCard({
   const badgeNumber = String(index + 1).padStart(2, '0');
 
   const renderSlideContent = (content) => {
-    const parts = content.split(/(```[\s\S]*?```)/g);
+    const parts = getSlideContentOrFallback(content).split(/(```[\s\S]*?```)/g);
 
     return parts.map((part, idx) => {
       if (!part) return null;
@@ -87,12 +87,12 @@ export default function SlideCard({
           </div>
 
           <h2 className="mb-5 text-2xl font-extrabold leading-tight text-zinc-900 md:text-3xl">
-            {slide.title}
+            {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
           </h2>
 
           <div className="mb-6 h-px w-16 rounded-full bg-zinc-200" />
 
-          <div className="text-zinc-700">{renderSlideContent(slide.content)}</div>
+          <div className="text-zinc-700">{renderSlideContent(slide?.content)}</div>
 
           <div className="mt-8 flex gap-1.5">
             {Array.from({ length: total }).map((_, i) => (

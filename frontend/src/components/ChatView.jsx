@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
 import FollowUpChips from './FollowUpChips';
-import { extractCodeBlock, splitOutputFromCode } from './markdownUtils';
+import { extractCodeBlock, getSlideContentOrFallback, splitOutputFromCode } from './markdownUtils';
 
 const markdownComponents = {
   p: ({ children }) => (
@@ -47,7 +47,7 @@ function renderTextParagraph(text, key) {
 }
 
 function renderChatContent(content) {
-  const parts = content.split(/(```[\s\S]*?```)/g);
+  const parts = getSlideContentOrFallback(content).split(/(```[\s\S]*?```)/g);
 
   return parts.map((part, idx) => {
     if (!part) return null;
@@ -97,9 +97,11 @@ export default function ChatView({ question, slides, followUps, onFollowUp, onRe
         <div className="answer-sections">
           <p className="clario-badge">Clario</p>
           {slides.map((slide, index) => (
-            <section key={`${slide.title}-${index}`} className="answer-section">
-              <h2 className="mb-4 text-xl font-semibold text-zinc-900">{slide.title}</h2>
-              <div>{renderChatContent(slide.content)}</div>
+            <section key={`${slide?.title || 'Answer'}-${index}`} className="answer-section">
+              <h2 className="mb-4 text-xl font-semibold text-zinc-900">
+                {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
+              </h2>
+              <div>{renderChatContent(slide?.content)}</div>
             </section>
           ))}
         </div>

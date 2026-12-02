@@ -1,3 +1,9 @@
+const EMPTY_SLIDE_CONTENT = 'A detailed answer was not available for this section. Try rephrasing your question or asking for one specific detail.';
+
+export function getSlideContentOrFallback(content) {
+  return typeof content === 'string' && content.trim() ? content : EMPTY_SLIDE_CONTENT;
+}
+
 export function extractCodeBlock(block) {
   const languageMatch = block.match(/^```([a-zA-Z0-9_-]*)\n?/);
   const language = languageMatch?.[1] || 'code';

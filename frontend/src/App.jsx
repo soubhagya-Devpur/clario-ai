@@ -73,6 +73,7 @@ function ExplainerApp() {
   const demoSessionRequest = useRef(null);
 
   const userId = user?._id || user?.id;
+  const historyIdentity = isDemoUser ? user?.demoSessionId : userId;
   const demoLimitReached = isDemoUser && demoRemaining === 0;
 
   const updateDemoRemaining = (remaining) => {
@@ -123,7 +124,7 @@ function ExplainerApp() {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [historyIdentity, userId]);
 
   useEffect(() => {
     if (!isDemoUser || hasDemoSession) return undefined;

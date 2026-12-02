@@ -101,7 +101,7 @@ async function generateExplanation(req, res) {
     }
     
     // Save to history if userId is provided
-    const historyUserId = demoSessionId ? claims.id : userId;
+    const historyUserId = demoSessionId || userId;
     if (historyUserId) {
       await addHistoryItem(historyUserId, question.trim(), slides, followUps, normalizedMode, normalizedDepth);
     }

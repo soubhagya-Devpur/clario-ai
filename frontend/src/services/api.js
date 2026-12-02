@@ -8,17 +8,21 @@ const api = axios.create({
   timeout: 60000,
 });
 
-api.interceptors.request.use((config) => {
+function getStoredUser() {
   const storedUser = localStorage.getItem('clario_user');
-  if (!storedUser) return config;
+  if (!storedUser) return null;
 
   try {
-    const user = JSON.parse(storedUser);
-    if (user?.token) config.headers.Authorization = `Bearer ${user.token}`;
+    return JSON.parse(storedUser);
   } catch {
     localStorage.removeItem('clario_user');
+    return null;
   }
+}
 
+api.interceptors.request.use((config) => {
+  const user = getStoredUser();
+  if (user?.token) config.headers.Authorization = `Bearer ${user.token}`;
   return config;
 });
 
@@ -69,7 +73,19 @@ export async function explainQuestion(question, userId, mode = 'explain', depth 
  * @returns {Promise<Array<any>>}
  */
 export async function getUserHistory(userId) {
-  const response = await api.get(`/history/${userId}`);
+  const storedUser = getStoredUser();
+  const isDemoUser = typeof storedUser?.email === 'string'
+    && storedUser.email.toLowerCase() === 'demo@clario.ai';
+  if (isDemoUser && (
+    storedUser.isDemo !== true
+    || typeof storedUser.demoSessionId !== 'string'
+    || !storedUser.demoSessionId
+  )) {
+    return [];
+  }
+
+  const historyOwnerId = isDemoUser ? storedUser.demoSessionId : userId;
+  const response = await api.get(`/history/${encodeURIComponent(historyOwnerId)}`);
   if (!Array.isArray(response.data)) {
     throw new Error('The history response was not a list.');
   }

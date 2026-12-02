@@ -19,6 +19,8 @@ const DEPTH_GUIDANCE = {
     guidance: 'Be comprehensive and rigorous. Explain under-the-hood internals such as memory layout, cache locality, and pointer overhead when relevant; use analogous mechanisms for other domains. Include at least one concrete, annotated code or pseudocode snippet even in Explain mode, discuss production trade-offs and edge cases, and include a Markdown complexity table with time/space bounds or comparable operation-cost and memory trade-offs.',
   },
 };
+const SLIDE_CONTENT_FIELDS = ['content', 'answer', 'text', 'code', 'explanation'];
+const EMPTY_SLIDE_FALLBACK = 'A detailed answer was not available for this section. Try rephrasing your question or asking for one specific detail.';
 
 function getGroqClient() {
   if (!process.env.GROQ_API_KEY) {
@@ -56,7 +58,7 @@ async function getExplanationSlides(question, mode = 'explain', depth = 'interme
   const normalizedDepth = normalizeDepth(depth);
   const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
   const modeInstructions = mode === 'code'
-    ? 'The user requested code or output. Answer directly with working code examples, clear explanations, and sample output for any code you generate.'
+    ? 'The user requested Code mode. For programming questions, provide focused working code, a clear explanation, and expected output. For general or non-programming questions, still answer the question clearly in structured prose; include a small illustrative code example only when genuinely relevant. Never return an empty code block or blank slide.'
     : 'The user requested a conceptual explanation. Answer clearly and directly in slide form.';
   const prompt = `${modeInstructions}
 
@@ -78,7 +80,7 @@ Depth: ${normalizedDepth}`;
     messages: [
       {
         role: 'system',
-        content: `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`,
+        content: `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, if the question is general or non-programming, provide a useful structured answer instead of forcing code. Never return empty code blocks or blank slide content. Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`,
       },
       {
         role: 'user',
@@ -232,15 +234,15 @@ function sanitizeJson(source) {
 }
 
 function isSlideArray(value) {
-  return Array.isArray(value) && value.length > 0 && value.every(item => {
-    return item && typeof item === 'object' && typeof item.title === 'string' && typeof item.content === 'string';
-  });
+  return Array.isArray(value) && value.every(item => (
+    item && typeof item === 'object' && !Array.isArray(item)
+  ));
 }
 
 function isSlide(value) {
-  return value && typeof value === 'object'
-    && typeof value.title === 'string'
-    && typeof value.content === 'string';
+  return value && typeof value === 'object' && !Array.isArray(value)
+    && (typeof value.title === 'string'
+      || SLIDE_CONTENT_FIELDS.some((field) => typeof value[field] === 'string'));
 }
 
 function normalizeMathFormatting(content) {
@@ -250,9 +252,13 @@ function normalizeMathFormatting(content) {
 }
 
 function normalizeSlide(slide) {
+  const content = SLIDE_CONTENT_FIELDS
+    .map((field) => slide[field])
+    .find((value) => typeof value === 'string' && value.trim().length > 0);
+
   return {
-    title: slide.title.trim(),
-    content: normalizeMathFormatting(slide.content),
+    title: typeof slide.title === 'string' && slide.title.trim() ? slide.title.trim() : 'Answer',
+    content: normalizeMathFormatting(content || EMPTY_SLIDE_FALLBACK),
   };
 }
 
@@ -267,7 +273,7 @@ function normalizeExplanationResponse(value) {
   if (!isSlideArray(slides)) return null;
 
   return {
-    slides: slides.map(normalizeSlide),
+    slides: slides.length > 0 ? slides.map(normalizeSlide) : [normalizeSlide({})],
     followUps: normalizeFollowUps(Array.isArray(value) ? [] : value.followUps),
   };
 }
@@ -296,8 +302,12 @@ function extractTolerantProperty(objectText, propertyName) {
 
 function parseTolerantSlide(objectText) {
   const title = extractTolerantProperty(objectText, 'title');
-  const content = extractTolerantProperty(objectText, 'content');
-  return title !== null && content !== null ? { title, content } : null;
+  const content = SLIDE_CONTENT_FIELDS
+    .map((field) => extractTolerantProperty(objectText, field))
+    .find((value) => typeof value === 'string' && value.trim().length > 0);
+  return title !== null || content !== undefined
+    ? { title: title || 'Answer', content: content || '' }
+    : null;
 }
 
 function recoverCompleteSlides(source) {
@@ -360,7 +370,7 @@ function parseExplanationResponse(rawContent) {
   }
 
   return {
-    slides: [{ title: 'Answer', content: cleanedContent }],
+    slides: [{ title: 'Answer', content: cleanedContent || EMPTY_SLIDE_FALLBACK }],
     followUps: [],
   };
 }

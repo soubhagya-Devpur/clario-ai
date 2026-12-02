@@ -199,9 +199,9 @@ const demoLogin = async (_req, res) => {
       }
     }
 
-    const userId = user._id || user.id;
-    await ensureDemoHistory(String(userId));
     const demoSessionId = crypto.randomUUID();
+    const userId = user._id || user.id;
+    await ensureDemoHistory(demoSessionId);
     await createDemoSession(demoSessionId);
 
     try {
