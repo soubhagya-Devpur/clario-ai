@@ -42,7 +42,7 @@ export async function loginDemo() {
  * @param {string} question
  * @param {string} [userId] - Optional user ID for saving history
  * @param {string} [depth='intermediate']
- * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[]}>}
+ * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[], demoRemaining?: number}>}
  */
 export async function explainQuestion(question, userId, mode = 'explain', depth = 'intermediate') {
   const response = await api.post('/explain', { question, userId, mode, depth });
@@ -57,6 +57,9 @@ export async function explainQuestion(question, userId, mode = 'explain', depth 
     followUps: Array.isArray(response.data.followUps)
       ? response.data.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
       : [],
+    ...(Number.isInteger(response.data.demoRemaining)
+      ? { demoRemaining: response.data.demoRemaining }
+      : {}),
   };
 }
 
