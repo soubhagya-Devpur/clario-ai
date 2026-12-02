@@ -107,8 +107,11 @@ async function generateExplanation(req, res) {
     }
     
     return res.status(200).json({
+      question: question.trim(),
       slides,
       followUps,
+      mode: normalizedMode,
+      depth: normalizedDepth,
       ...(demoSessionId ? { demoRemaining } : {}),
     });
   } catch (err) {

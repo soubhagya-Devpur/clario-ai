@@ -188,6 +188,9 @@ function ExplainerApp() {
         updateDemoRemaining(data.demoRemaining);
       }
       if (requestId === generationRequestId.current) {
+        setQuestionTitle(data.question || question);
+        setMode(data.mode === 'code' ? 'code' : 'explain');
+        setDepth(normalizeDepth(data.depth));
         setSlides(data.slides);
         setFollowUps(data.followUps);
         setCurrentSlide(0);

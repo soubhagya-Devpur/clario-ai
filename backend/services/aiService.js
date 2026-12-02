@@ -269,12 +269,24 @@ function normalizeFollowUps(followUps) {
 }
 
 function normalizeExplanationResponse(value) {
-  const slides = Array.isArray(value) ? value : value?.slides;
+  let slides;
+  let followUps;
+
+  if (Array.isArray(value)) {
+    slides = value;
+    followUps = [];
+  } else if (value && typeof value === 'object' && Array.isArray(value.slides)) {
+    slides = value.slides;
+    followUps = value.followUps;
+  } else {
+    return null;
+  }
+
   if (!isSlideArray(slides)) return null;
 
   return {
     slides: slides.length > 0 ? slides.map(normalizeSlide) : [normalizeSlide({})],
-    followUps: normalizeFollowUps(Array.isArray(value) ? [] : value.followUps),
+    followUps: normalizeFollowUps(followUps),
   };
 }
 
@@ -335,6 +347,14 @@ function recoverCompleteSlides(source) {
 
 function parseExplanationResponse(rawContent) {
   const cleanedContent = stripMarkdownCodeFences(rawContent);
+
+  try {
+    const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(cleanedContent)));
+    if (parsedResponse) return parsedResponse;
+  } catch {
+    // Extract the JSON payload below when the model includes surrounding text or truncates output.
+  }
+
   const jsonObject = extractJsonObject(cleanedContent);
 
   if (jsonObject) {

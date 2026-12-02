@@ -46,21 +46,30 @@ export async function loginDemo() {
  * @param {string} question
  * @param {string} [userId] - Optional user ID for saving history
  * @param {string} [depth='intermediate']
- * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[], demoRemaining?: number}>}
+ * @returns {Promise<{question: string, slides: Array<{title: string, content: string}>, followUps: string[], mode: string, depth: string, demoRemaining?: number}>}
  */
 export async function explainQuestion(question, userId, mode = 'explain', depth = 'intermediate') {
   const response = await api.post('/explain', { question, userId, mode, depth });
   if (Array.isArray(response.data)) {
-    return { slides: response.data, followUps: [] };
+    return {
+      question,
+      slides: response.data,
+      followUps: [],
+      mode,
+      depth,
+    };
   }
   if (!Array.isArray(response.data?.slides)) {
     throw new Error('The explanation response did not contain a slides array.');
   }
   return {
+    question: typeof response.data.question === 'string' ? response.data.question : question,
     slides: response.data.slides,
     followUps: Array.isArray(response.data.followUps)
       ? response.data.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
       : [],
+    mode: response.data.mode === 'code' ? 'code' : mode,
+    depth: ['beginner', 'intermediate', 'advanced'].includes(response.data.depth) ? response.data.depth : depth,
     ...(Number.isInteger(response.data.demoRemaining)
       ? { demoRemaining: response.data.demoRemaining }
       : {}),
