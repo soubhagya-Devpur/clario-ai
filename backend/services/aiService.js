@@ -3,9 +3,21 @@ const Groq = require('groq-sdk');
 let groq;
 
 const DEPTH_GUIDANCE = {
-  beginner: 'Use simple analogies, step-by-step intuition, minimal jargon, and beginner-friendly examples.',
-  intermediate: 'Use balanced technical depth and practical examples. Include ASCII architecture or data-structure diagrams where helpful, and time/space complexity tables for algorithms or DSA.',
-  advanced: 'Cover deep internals, edge cases, trade-offs, production optimizations, and rigorous complexity analysis.',
+  beginner: {
+    slides: '3 to 4',
+    words: '60 to 90',
+    guidance: 'Use plain language, simple analogies, step-by-step intuition, minimal jargon, and beginner-friendly examples.',
+  },
+  intermediate: {
+    slides: '4 to 5',
+    words: '100 to 150',
+    guidance: 'Use balanced technical depth and practical examples. Add ASCII architecture or data-structure diagrams where useful, and Markdown time/space complexity tables for algorithms or DSA.',
+  },
+  advanced: {
+    slides: '5 to 7',
+    words: '160 to 240',
+    guidance: 'Be comprehensive and rigorous. Explain under-the-hood internals such as memory layout, cache locality, and pointer overhead when relevant; use analogous mechanisms for other domains. Include at least one concrete, annotated code or pseudocode snippet even in Explain mode, discuss production trade-offs and edge cases, and include a Markdown complexity table with time/space bounds or comparable operation-cost and memory trade-offs.',
+  },
 };
 
 function getGroqClient() {
@@ -42,6 +54,7 @@ function capitalizeQuestion(question) {
 async function getExplanationSlides(question, mode = 'explain', depth = 'intermediate') {
   const normalizedQuestion = capitalizeQuestion(question);
   const normalizedDepth = normalizeDepth(depth);
+  const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
   const modeInstructions = mode === 'code'
     ? 'The user requested code or output. Answer directly with working code examples, clear explanations, and sample output for any code you generate.'
     : 'The user requested a conceptual explanation. Answer clearly and directly in slide form.';
@@ -57,7 +70,7 @@ Return only a valid JSON object with this shape:
   "followUps": ["...", "...", "..."]
 }
 
-Use 1 to 3 concise slides for code answers and 3 to 5 slides for conceptual explanations. Each slide must have a title and markdown-friendly content. Include exactly three short, high-value follow-up questions tailored to this topic. Keep code concise, and when including code add an 'Output:' section with the expected result. Content may include markdown code fences. Prioritize a complete valid JSON object over extra detail.
+Create ${depthGuidance.slides} slides, about ${depthGuidance.words} words per slide. Each slide must have a title and markdown-friendly content. Include exactly three short, high-value follow-up questions tailored to this topic. Keep code examples focused, and when including code add an 'Output:' section with the expected result. Content may include markdown code fences. Prioritize a complete valid JSON object over extra detail.
 
 Depth: ${normalizedDepth}`;
 
@@ -65,7 +78,7 @@ Depth: ${normalizedDepth}`;
     messages: [
       {
         role: 'system',
-        content: `You are Clario, a friendly AI tutor. Follow this depth guidance: ${DEPTH_GUIDANCE[normalizedDepth]} Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`,
+        content: `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`,
       },
       {
         role: 'user',

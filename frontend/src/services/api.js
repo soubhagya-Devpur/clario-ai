@@ -8,6 +8,20 @@ const api = axios.create({
   timeout: 60000,
 });
 
+api.interceptors.request.use((config) => {
+  const storedUser = localStorage.getItem('clario_user');
+  if (!storedUser) return config;
+
+  try {
+    const user = JSON.parse(storedUser);
+    if (user?.token) config.headers.Authorization = `Bearer ${user.token}`;
+  } catch {
+    localStorage.removeItem('clario_user');
+  }
+
+  return config;
+});
+
 export async function registerUser(name, email, password) {
   const response = await api.post('/auth/register', { name, email, password });
   return response.data;

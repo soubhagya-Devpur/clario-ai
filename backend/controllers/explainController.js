@@ -1,6 +1,14 @@
 const { getExplanationSlides } = require('../services/aiService');
 const { incrementStats } = require('../services/statsService');
 const { addHistoryItem } = require('./historyController');
+const jwt = require('jsonwebtoken');
+const {
+  reserveDemoQuestion,
+  releaseDemoQuestion,
+} = require('../services/demoUsageService');
+
+const DEMO_EMAIL = 'demo@clario.ai';
+const DEMO_LIMIT_MESSAGE = "You've reached the 3-question Instant Demo limit. Create a free account for unlimited access.";
 
 /**
  * POST /api/explain
@@ -21,6 +29,53 @@ async function generateExplanation(req, res) {
 
   if (question.trim().length < 3) {
     return res.status(400).json({ error: 'Question is too short. Please be more specific.' });
+  }
+
+  let claims = null;
+  const authorization = req.headers.authorization;
+  if (authorization) {
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!tokenMatch) {
+      return res.status(401).json({ message: 'Invalid authorization token.' });
+    }
+
+    try {
+      claims = jwt.verify(tokenMatch[1], process.env.JWT_SECRET || 'fallback_secret_key');
+    } catch {
+      return res.status(401).json({ message: 'Invalid authorization token.' });
+    }
+  }
+
+  const demoSessionId = claims?.isDemo === true ? claims.demoSessionId : null;
+  if (claims?.isDemo === true && (
+    claims.email?.toLowerCase() !== DEMO_EMAIL
+    || typeof demoSessionId !== 'string'
+    || !demoSessionId
+  )) {
+    return res.status(401).json({ message: 'Invalid demo session.' });
+  }
+
+  let demoRemaining;
+  let demoUsageReserved = false;
+  if (demoSessionId) {
+    try {
+      const usage = await reserveDemoQuestion(demoSessionId);
+      if (!usage.allowed) {
+        return res.status(403).json({
+          message: DEMO_LIMIT_MESSAGE,
+          code: 'DEMO_LIMIT_REACHED',
+          remaining: 0,
+        });
+      }
+      demoUsageReserved = true;
+      demoRemaining = usage.remaining;
+    } catch (usageError) {
+      console.error('Demo usage tracking error:', usageError.message);
+      return res.status(500).json({
+        message: 'Could not verify demo usage. Please try again.',
+        code: 'DEMO_USAGE_UNAVAILABLE',
+      });
+    }
   }
 
   try {
@@ -46,12 +101,25 @@ async function generateExplanation(req, res) {
     }
     
     // Save to history if userId is provided
-    if (userId) {
-      await addHistoryItem(userId, question.trim(), slides, followUps, normalizedMode, normalizedDepth);
+    const historyUserId = demoSessionId ? claims.id : userId;
+    if (historyUserId) {
+      await addHistoryItem(historyUserId, question.trim(), slides, followUps, normalizedMode, normalizedDepth);
     }
     
-    return res.status(200).json({ slides, followUps });
+    return res.status(200).json({
+      slides,
+      followUps,
+      ...(demoSessionId ? { demoRemaining } : {}),
+    });
   } catch (err) {
+    if (demoUsageReserved) {
+      try {
+        await releaseDemoQuestion(demoSessionId);
+      } catch (releaseError) {
+        console.error('Could not restore demo question allowance:', releaseError.message);
+      }
+    }
+
     // Log the FULL error so we can diagnose the real problem
     console.error('=== Groq API Error ===');
     console.error('Message:', err.message);

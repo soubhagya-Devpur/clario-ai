@@ -8,6 +8,7 @@ const path = require('path');
 const { ensureDemoHistory } = require('./historyController');
 const { incrementStats } = require('../services/statsService');
 const { getDataDirectory } = require('../services/dataDirectory');
+const { createDemoSession, DEMO_QUESTION_LIMIT } = require('../services/demoUsageService');
 
 const DATA_DIR = getDataDirectory();
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -200,6 +201,8 @@ const demoLogin = async (_req, res) => {
 
     const userId = user._id || user.id;
     await ensureDemoHistory(String(userId));
+    const demoSessionId = crypto.randomUUID();
+    await createDemoSession(demoSessionId);
 
     try {
       await incrementStats({ demoLogins: 1 });
@@ -211,7 +214,14 @@ const demoLogin = async (_req, res) => {
       _id: userId,
       name: user.name,
       email: user.email,
-      token: generateToken(userId),
+      isDemo: true,
+      demoSessionId,
+      demoRemaining: DEMO_QUESTION_LIMIT,
+      token: generateToken(userId, {
+        isDemo: true,
+        demoSessionId,
+        email: DEMO_EMAIL,
+      }),
     });
   } catch (err) {
     console.error('Demo Login Error:', err.message);
@@ -220,8 +230,8 @@ const demoLogin = async (_req, res) => {
 };
 
 // Generate JWT
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'fallback_secret_key', {
+const generateToken = (id, claims = {}) => {
+  return jwt.sign({ id, ...claims }, process.env.JWT_SECRET || 'fallback_secret_key', {
     expiresIn: '30d',
   });
 };

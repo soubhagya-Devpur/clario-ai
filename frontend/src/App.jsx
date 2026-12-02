@@ -7,11 +7,15 @@ import NavigationControls from './components/NavigationControls';
 import Spinner from './components/Spinner';
 import AuthenticatedHeader from './components/AuthenticatedHeader';
 import HistorySidebar from './components/HistorySidebar';
-import { explainQuestion, getUserHistory } from './services/api';
+import DemoUpgradeCard from './components/DemoUpgradeCard';
+import { explainQuestion, getUserHistory, loginDemo } from './services/api';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
 import Landing from './pages/Landing';
+
+const DEMO_EMAIL = 'demo@clario.ai';
+const DEMO_QUESTION_LIMIT = 3;
 
 function getStoredUser() {
   try {
@@ -35,6 +39,9 @@ function normalizeFollowUps(followUps) {
 function ExplainerApp() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [user, setUser] = useState(getStoredUser);
+  const isDemoUser = user?.email?.toLowerCase() === DEMO_EMAIL;
+  const hasDemoSession = user?.isDemo === true && typeof user.demoSessionId === 'string';
   const historyItem = location.state?.viewSlides;
 
   const [view, setView] = useState(historyItem ? 'slides' : 'home'); // 'home' | 'loading' | 'slides'
@@ -54,10 +61,30 @@ function ExplainerApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [inputResetKey, setInputResetKey] = useState(0);
+  const [demoRemaining, setDemoRemaining] = useState(() => {
+    if (!isDemoUser) return null;
+    return Number.isInteger(user.demoRemaining)
+      ? Math.min(DEMO_QUESTION_LIMIT, Math.max(0, user.demoRemaining))
+      : DEMO_QUESTION_LIMIT;
+  });
+  const [demoSessionLoading, setDemoSessionLoading] = useState(() => isDemoUser && !hasDemoSession);
+  const [demoSessionError, setDemoSessionError] = useState('');
   const generationRequestId = useRef(0);
+  const demoSessionRequest = useRef(null);
 
-  const user = getStoredUser();
   const userId = user?._id || user?.id;
+  const demoLimitReached = isDemoUser && demoRemaining === 0;
+
+  const updateDemoRemaining = (remaining) => {
+    if (!Number.isInteger(remaining)) return;
+    const boundedRemaining = Math.min(DEMO_QUESTION_LIMIT, Math.max(0, remaining));
+    setDemoRemaining(boundedRemaining);
+    if (isDemoUser) {
+      const updatedUser = { ...user, demoRemaining: boundedRemaining };
+      localStorage.setItem('clario_user', JSON.stringify(updatedUser));
+      setUser(updatedUser);
+    }
+  };
 
   const refreshHistory = useCallback(async () => {
     if (!userId) return;
@@ -98,6 +125,34 @@ function ExplainerApp() {
     };
   }, [userId]);
 
+  useEffect(() => {
+    if (!isDemoUser || hasDemoSession) return undefined;
+    let active = true;
+    if (!demoSessionRequest.current) {
+      demoSessionRequest.current = loginDemo();
+    }
+
+    demoSessionRequest.current
+      .then((demoUser) => {
+        if (!active) return;
+        localStorage.setItem('clario_user', JSON.stringify(demoUser));
+        setUser(demoUser);
+        setDemoRemaining(DEMO_QUESTION_LIMIT);
+        setDemoSessionError('');
+        setDemoSessionLoading(false);
+      })
+      .catch((sessionError) => {
+        if (!active) return;
+        console.error('Failed to establish demo session:', sessionError);
+        setDemoSessionError('Could not start your demo session. Return to Clario and try again.');
+        setDemoSessionLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasDemoSession, isDemoUser]);
+
   // Load history item if navigated from Profile
   useEffect(() => {
     if (historyItem) {
@@ -115,6 +170,7 @@ function ExplainerApp() {
 
   // Handle question generation
   const handleGenerate = async (question, selectedMode, selectedDepth = depth) => {
+    if (isDemoUser && demoRemaining <= 0) return;
     const requestId = generationRequestId.current + 1;
     generationRequestId.current = requestId;
     const normalizedDepth = normalizeDepth(selectedDepth);
@@ -127,6 +183,9 @@ function ExplainerApp() {
 
     try {
       const data = await explainQuestion(question, userId, selectedMode, normalizedDepth);
+      if (isDemoUser && Number.isInteger(data.demoRemaining)) {
+        updateDemoRemaining(data.demoRemaining);
+      }
       if (requestId === generationRequestId.current) {
         setSlides(data.slides);
         setFollowUps(data.followUps);
@@ -137,6 +196,12 @@ function ExplainerApp() {
       }
       await refreshHistory();
     } catch (err) {
+      if (err?.response?.status === 403 && err.response.data?.code === 'DEMO_LIMIT_REACHED') {
+        updateDemoRemaining(0);
+        setError(null);
+        setView('home');
+        return;
+      }
       if (requestId !== generationRequestId.current) return;
       const msg =
         err?.response?.data?.error ||
@@ -215,7 +280,7 @@ function ExplainerApp() {
 
   return (
     <div className="app-shell relative min-h-screen overflow-x-hidden">
-      <AuthenticatedHeader user={user} />
+      <AuthenticatedHeader user={user} demoRemaining={demoRemaining} />
       <div className={`workspace-layout${sidebarCollapsed ? ' is-collapsed' : ''}`}>
         <HistorySidebar
           items={historyItems}
@@ -245,7 +310,17 @@ function ExplainerApp() {
           </button>
 
           {/* Home / Input View */}
-          {view === 'home' && (
+          {demoSessionLoading && (
+            <div className="demo-session-message" role="status">Preparing your Instant Demo...</div>
+          )}
+          {demoSessionError && (
+            <div className="demo-session-message" role="alert">
+              <p>{demoSessionError}</p>
+              <button type="button" onClick={() => navigate('/')}>Return to Clario</button>
+            </div>
+          )}
+
+          {!demoSessionLoading && !demoSessionError && view === 'home' && !demoLimitReached && (
             <InputBox
               key={inputResetKey}
               onGenerate={handleGenerate}
@@ -259,7 +334,7 @@ function ExplainerApp() {
           )}
 
           {/* Loading View */}
-          {view === 'loading' && (
+          {!demoSessionLoading && !demoSessionError && view === 'loading' && (
             <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10 animate-fade-in">
               <div className="glass-card w-full max-w-md p-10 text-center">
                 <p className="text-zinc-500 text-sm font-semibold tracking-widest uppercase mb-2">
@@ -274,7 +349,7 @@ function ExplainerApp() {
           )}
 
           {/* Slides View */}
-          {view === 'slides' && slides.length > 0 && shouldRenderChat && (
+          {!demoSessionLoading && !demoSessionError && view === 'slides' && slides.length > 0 && shouldRenderChat && (
             <ChatView
               question={questionTitle}
               slides={slides}
@@ -284,7 +359,7 @@ function ExplainerApp() {
             />
           )}
 
-          {view === 'slides' && slides.length > 0 && !shouldRenderChat && (
+          {!demoSessionLoading && !demoSessionError && view === 'slides' && slides.length > 0 && !shouldRenderChat && (
             <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10">
               {/* Header */}
               <div className="text-center mb-8 animate-fade-in">
@@ -333,6 +408,7 @@ function ExplainerApp() {
               </button>
             </div>
           )}
+          {!demoSessionLoading && !demoSessionError && demoLimitReached && <DemoUpgradeCard />}
         </main>
       </div>
     </div>
