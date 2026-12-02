@@ -27,11 +27,23 @@ export async function loginDemo() {
  * Send a question to the backend and receive slide data.
  * @param {string} question
  * @param {string} [userId] - Optional user ID for saving history
- * @returns {Promise<Array<{title: string, content: string}>>}
+ * @param {string} [depth='intermediate']
+ * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[]}>}
  */
-export async function explainQuestion(question, userId, mode = 'explain') {
-  const response = await api.post('/explain', { question, userId, mode });
-  return response.data.slides;
+export async function explainQuestion(question, userId, mode = 'explain', depth = 'intermediate') {
+  const response = await api.post('/explain', { question, userId, mode, depth });
+  if (Array.isArray(response.data)) {
+    return { slides: response.data, followUps: [] };
+  }
+  if (!Array.isArray(response.data?.slides)) {
+    throw new Error('The explanation response did not contain a slides array.');
+  }
+  return {
+    slides: response.data.slides,
+    followUps: Array.isArray(response.data.followUps)
+      ? response.data.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
+      : [],
+  };
 }
 
 /**
@@ -41,5 +53,16 @@ export async function explainQuestion(question, userId, mode = 'explain') {
  */
 export async function getUserHistory(userId) {
   const response = await api.get(`/history/${userId}`);
-  return response.data;
+  if (!Array.isArray(response.data)) {
+    throw new Error('The history response was not a list.');
+  }
+  return response.data.map((item) => ({
+    ...item,
+    slides: Array.isArray(item.slides) ? item.slides : [],
+    followUps: Array.isArray(item.followUps)
+      ? item.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
+      : [],
+    mode: item.mode === 'code' ? 'code' : 'explain',
+    depth: ['beginner', 'intermediate', 'advanced'].includes(item.depth) ? item.depth : 'intermediate',
+  }));
 }

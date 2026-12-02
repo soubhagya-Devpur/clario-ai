@@ -4,12 +4,15 @@ const { addHistoryItem } = require('./historyController');
 
 /**
  * POST /api/explain
- * Body: { question: string }
- * Response: { slides: Array<{title, content}> }
+ * Body: { question: string, mode?: string, depth?: string }
+ * Response: { slides: Array<{title, content}>, followUps: string[] }
  */
 async function generateExplanation(req, res) {
-  const { question, userId, mode } = req.body;
+  const { question, userId, mode, depth } = req.body;
   const normalizedMode = mode === 'code' ? 'code' : 'explain';
+  const normalizedDepth = ['beginner', 'intermediate', 'advanced'].includes(depth)
+    ? depth
+    : 'intermediate';
 
   // Validate input
   if (!question || typeof question !== 'string' || question.trim().length === 0) {
@@ -22,7 +25,14 @@ async function generateExplanation(req, res) {
 
   try {
     const startedAt = Date.now();
-    const slides = await getExplanationSlides(question.trim(), normalizedMode);
+    const aiResponse = await getExplanationSlides(question.trim(), normalizedMode, normalizedDepth);
+    const slides = Array.isArray(aiResponse) ? aiResponse : aiResponse?.slides;
+    const followUps = Array.isArray(aiResponse?.followUps)
+      ? aiResponse.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
+      : [];
+    if (!Array.isArray(slides) || slides.length === 0) {
+      throw new Error('AI response did not contain a valid slides array.');
+    }
     const responseTimeMs = Math.max(0, Date.now() - startedAt);
 
     try {
@@ -37,10 +47,10 @@ async function generateExplanation(req, res) {
     
     // Save to history if userId is provided
     if (userId) {
-      await addHistoryItem(userId, question.trim(), slides);
+      await addHistoryItem(userId, question.trim(), slides, followUps, normalizedMode, normalizedDepth);
     }
     
-    return res.status(200).json({ slides });
+    return res.status(200).json({ slides, followUps });
   } catch (err) {
     // Log the FULL error so we can diagnose the real problem
     console.error('=== Groq API Error ===');

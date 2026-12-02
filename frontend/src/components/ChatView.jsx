@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import CodeBlock from './CodeBlock';
+import FollowUpChips from './FollowUpChips';
 import { extractCodeBlock, splitOutputFromCode } from './markdownUtils';
 
 const markdownComponents = {
@@ -65,7 +66,7 @@ function renderChatContent(content) {
   });
 }
 
-export default function ChatView({ question, slides, onRestart }) {
+export default function ChatView({ question, slides, followUps, onFollowUp, onRestart }) {
   return (
     <div className="relative z-10 flex min-h-screen flex-col items-center px-4 pb-12 pt-28">
       <div className="glass-card w-full max-w-3xl animate-slide-up p-5 sm:p-8">
@@ -96,6 +97,7 @@ export default function ChatView({ question, slides, onRestart }) {
             </section>
           ))}
         </div>
+        <FollowUpChips followUps={followUps} onSelect={onFollowUp} />
       </div>
     </div>
   );

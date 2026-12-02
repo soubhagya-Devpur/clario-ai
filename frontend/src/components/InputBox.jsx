@@ -2,17 +2,25 @@ import { useState } from 'react';
 
 /**
  * InputBox - Home view for entering a question.
- * @param {function} onGenerate - Called with (question, mode) when the user submits.
+ * @param {function} onGenerate - Called with (question, mode, depth) when submitted.
  * @param {boolean} loading - Whether a request is in progress.
  * @param {string|null} error - Error message to display.
  */
-export default function InputBox({ onGenerate, loading, error, mode, onModeChange }) {
+export default function InputBox({
+  onGenerate,
+  loading,
+  error,
+  mode,
+  onModeChange,
+  depth,
+  onDepthChange,
+}) {
   const [question, setQuestion] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!question.trim()) return;
-    onGenerate(question.trim(), mode);
+    onGenerate(question.trim(), mode, depth);
   };
 
   const examples = [
@@ -40,34 +48,46 @@ export default function InputBox({ onGenerate, loading, error, mode, onModeChang
       </div>
 
       <div className="glass-card w-full max-w-2xl animate-slide-up p-6 sm:p-8">
-        <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-500">
-              Choose how you want the answer
+              Answer mode
             </p>
-            <div className="flex rounded-xl border border-zinc-200 bg-zinc-50 p-1">
+            <div className="workspace-segment-group" role="group" aria-label="Answer mode">
               <button
                 type="button"
                 onClick={() => onModeChange('explain')}
-                className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors duration-200 ${
-                  mode === 'explain'
-                    ? 'bg-zinc-900 text-white shadow-sm'
-                    : 'text-zinc-600 hover:bg-white hover:text-zinc-900'
-                }`}
+                aria-pressed={mode === 'explain'}
+                className={`workspace-segment-button ${mode === 'explain' ? 'is-active' : ''}`}
               >
                 Explain
               </button>
               <button
                 type="button"
                 onClick={() => onModeChange('code')}
-                className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors duration-200 ${
-                  mode === 'code'
-                    ? 'bg-zinc-900 text-white shadow-sm'
-                    : 'text-zinc-600 hover:bg-white hover:text-zinc-900'
-                }`}
+                aria-pressed={mode === 'code'}
+                className={`workspace-segment-button ${mode === 'code' ? 'is-active' : ''}`}
               >
                 Code
               </button>
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-500">
+              Depth
+            </p>
+            <div className="workspace-segment-group" role="group" aria-label="Explanation depth">
+              {['beginner', 'intermediate', 'advanced'].map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => onDepthChange(option)}
+                  aria-pressed={depth === option}
+                  className={`workspace-segment-button ${depth === option ? 'is-active' : ''}`}
+                >
+                  {option.charAt(0).toUpperCase() + option.slice(1)}
+                </button>
+              ))}
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import InputBox from './components/InputBox';
 import SlideCard from './components/SlideCard';
@@ -6,7 +6,8 @@ import ChatView from './components/ChatView';
 import NavigationControls from './components/NavigationControls';
 import Spinner from './components/Spinner';
 import AuthenticatedHeader from './components/AuthenticatedHeader';
-import { explainQuestion } from './services/api';
+import HistorySidebar from './components/HistorySidebar';
+import { explainQuestion, getUserHistory } from './services/api';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
@@ -21,6 +22,16 @@ function getStoredUser() {
   }
 }
 
+function normalizeDepth(depth) {
+  return ['beginner', 'intermediate', 'advanced'].includes(depth) ? depth : 'intermediate';
+}
+
+function normalizeFollowUps(followUps) {
+  return Array.isArray(followUps)
+    ? followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
+    : [];
+}
+
 function ExplainerApp() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -28,14 +39,64 @@ function ExplainerApp() {
 
   const [view, setView] = useState(historyItem ? 'slides' : 'home'); // 'home' | 'loading' | 'slides'
   const [slides, setSlides] = useState(() => historyItem?.slides || []);
+  const [followUps, setFollowUps] = useState(() => normalizeFollowUps(historyItem?.followUps));
   const [currentSlide, setCurrentSlide] = useState(0);
   const [direction, setDirection] = useState('right');
   const [error, setError] = useState(null);
   const [questionTitle, setQuestionTitle] = useState(historyItem?.question || '');
-  const [mode, setMode] = useState('explain');
+  const [mode, setMode] = useState(historyItem?.mode === 'code' ? 'code' : 'explain');
+  const [depth, setDepth] = useState(() => normalizeDepth(historyItem?.depth));
   const [loading, setLoading] = useState(false);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const [activeHistoryId, setActiveHistoryId] = useState(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [inputResetKey, setInputResetKey] = useState(0);
+  const generationRequestId = useRef(0);
 
   const user = getStoredUser();
+  const userId = user?._id || user?.id;
+
+  const refreshHistory = useCallback(async () => {
+    if (!userId) return;
+
+    setHistoryLoading(true);
+    try {
+      const items = await getUserHistory(userId);
+      setHistoryItems(items);
+      setHistoryError('');
+    } catch (historyLoadError) {
+      console.error('Failed to load workspace history:', historyLoadError);
+      setHistoryError('Could not load saved questions.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    let active = true;
+
+    getUserHistory(userId)
+      .then((items) => {
+        if (!active) return;
+        setHistoryItems(items);
+        setHistoryError('');
+        setHistoryLoading(false);
+      })
+      .catch((historyLoadError) => {
+        if (!active) return;
+        console.error('Failed to load workspace history:', historyLoadError);
+        setHistoryError('Could not load saved questions.');
+        setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   // Load history item if navigated from Profile
   useEffect(() => {
@@ -53,20 +114,30 @@ function ExplainerApp() {
   }, [user, navigate]);
 
   // Handle question generation
-  const handleGenerate = async (question, selectedMode) => {
+  const handleGenerate = async (question, selectedMode, selectedDepth = depth) => {
+    const requestId = generationRequestId.current + 1;
+    generationRequestId.current = requestId;
+    const normalizedDepth = normalizeDepth(selectedDepth);
     setError(null);
     setMode(selectedMode);
+    setDepth(normalizedDepth);
     setQuestionTitle(question);
     setLoading(true);
     setView('loading');
 
     try {
-      const data = await explainQuestion(question, user?._id || user?.id, selectedMode);
-      setSlides(data);
-      setCurrentSlide(0);
-      setDirection('right');
-      setView('slides');
+      const data = await explainQuestion(question, userId, selectedMode, normalizedDepth);
+      if (requestId === generationRequestId.current) {
+        setSlides(data.slides);
+        setFollowUps(data.followUps);
+        setCurrentSlide(0);
+        setDirection('right');
+        setActiveHistoryId(null);
+        setView('slides');
+      }
+      await refreshHistory();
     } catch (err) {
+      if (requestId !== generationRequestId.current) return;
       const msg =
         err?.response?.data?.error ||
         (err.code === 'ECONNABORTED' ? 'Request timed out. Please try again.' : null) ||
@@ -75,7 +146,7 @@ function ExplainerApp() {
       setError(msg);
       setView('home');
     } finally {
-      setLoading(false);
+      if (requestId === generationRequestId.current) setLoading(false);
     }
   };
 
@@ -97,10 +168,31 @@ function ExplainerApp() {
   }, [currentSlide]);
 
   const handleRestart = () => {
+    generationRequestId.current += 1;
+    setLoading(false);
     setSlides([]);
+    setFollowUps([]);
     setCurrentSlide(0);
+    setQuestionTitle('');
     setError(null);
+    setActiveHistoryId(null);
+    setInputResetKey((key) => key + 1);
     setView('home');
+  };
+
+  const handleHistorySelect = (item) => {
+    generationRequestId.current += 1;
+    setLoading(false);
+    setSlides(Array.isArray(item.slides) ? item.slides : []);
+    setFollowUps(normalizeFollowUps(item.followUps));
+    setQuestionTitle(item.question || '');
+    setMode(item.mode === 'code' ? 'code' : 'explain');
+    setDepth(normalizeDepth(item.depth));
+    setCurrentSlide(0);
+    setDirection('right');
+    setError(null);
+    setActiveHistoryId(item._id || null);
+    setView('slides');
   };
 
   // Keyboard navigation
@@ -122,87 +214,127 @@ function ExplainerApp() {
     mode === 'code' || slides.some((slide) => /```/.test(slide.content));
 
   return (
-    <div className="app-shell relative min-h-screen overflow-hidden">
+    <div className="app-shell relative min-h-screen overflow-x-hidden">
       <AuthenticatedHeader user={user} />
-
-      {/* Home / Input View */}
-      {view === 'home' && (
-        <InputBox
-          onGenerate={handleGenerate}
-          loading={loading}
-          error={error}
-          mode={mode}
-          onModeChange={setMode}
+      <div className={`workspace-layout${sidebarCollapsed ? ' is-collapsed' : ''}`}>
+        <HistorySidebar
+          items={historyItems}
+          activeId={activeHistoryId}
+          collapsed={sidebarCollapsed}
+          mobileOpen={mobileSidebarOpen}
+          loading={historyLoading}
+          error={historyError}
+          onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          onClose={() => setMobileSidebarOpen(false)}
+          onNewQuestion={handleRestart}
+          onSelect={handleHistorySelect}
+          onRetry={refreshHistory}
         />
-      )}
-
-      {/* Loading View */}
-      {view === 'loading' && (
-        <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10 animate-fade-in">
-          <div className="glass-card w-full max-w-md p-10 text-center">
-            <p className="text-zinc-500 text-sm font-semibold tracking-widest uppercase mb-2">
-              Processing your doubt
-            </p>
-            <p className="text-zinc-900 text-xl font-bold mb-6 leading-snug">
-              {questionTitle}
-            </p>
-            <Spinner />
-          </div>
-        </div>
-      )}
-
-      {/* Slides View */}
-      {view === 'slides' && slides.length > 0 && shouldRenderChat && (
-        <ChatView question={questionTitle} slides={slides} onRestart={handleRestart} />
-      )}
-
-      {view === 'slides' && slides.length > 0 && !shouldRenderChat && (
-        <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10">
-          {/* Header */}
-          <div className="text-center mb-8 animate-fade-in">
-            <div className="inline-flex items-center gap-2 glass-card-inner px-4 py-2 mb-4">
-              <span className="text-zinc-500 text-xs font-semibold tracking-widest uppercase">
-                Here's information
-              </span>
-            </div>
-            <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 max-w-xl mx-auto leading-snug">
-              {questionTitle}
-            </h1>
-          </div>
-
-          {/* Slide Card */}
-          <div className="w-full max-w-2xl">
-            <SlideCard
-              key={`slide-${currentSlide}`}
-              slide={slides[currentSlide]}
-              index={currentSlide}
-              total={slides.length}
-              direction={direction}
-            />
-          </div>
-
-          {/* Navigation */}
-          <NavigationControls
-            current={currentSlide}
-            total={slides.length}
-            onPrev={handlePrev}
-            onNext={handleNext}
-            onRestart={handleRestart}
-          />
-
-          {/* Back to home */}
+        <main className="workspace-main">
           <button
-            id="btn-back-home"
-            onClick={handleRestart}
-            className="mt-6 text-zinc-500 hover:text-zinc-900 text-sm font-medium transition-colors duration-200 flex items-center gap-1"
+            type="button"
+            className="workspace-mobile-toggle"
+            onClick={() => setMobileSidebarOpen(true)}
+            aria-label="Open history sidebar"
+            aria-controls="workspace-history-sidebar"
+            aria-expanded={mobileSidebarOpen}
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+              <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
             </svg>
-            Ask a new question
           </button>
-        </div>
-      )}
+
+          {/* Home / Input View */}
+          {view === 'home' && (
+            <InputBox
+              key={inputResetKey}
+              onGenerate={handleGenerate}
+              loading={loading}
+              error={error}
+              mode={mode}
+              onModeChange={setMode}
+              depth={depth}
+              onDepthChange={setDepth}
+            />
+          )}
+
+          {/* Loading View */}
+          {view === 'loading' && (
+            <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10 animate-fade-in">
+              <div className="glass-card w-full max-w-md p-10 text-center">
+                <p className="text-zinc-500 text-sm font-semibold tracking-widest uppercase mb-2">
+                  Processing your question
+                </p>
+                <p className="text-zinc-900 text-xl font-bold mb-6 leading-snug">
+                  {questionTitle}
+                </p>
+                <Spinner />
+              </div>
+            </div>
+          )}
+
+          {/* Slides View */}
+          {view === 'slides' && slides.length > 0 && shouldRenderChat && (
+            <ChatView
+              question={questionTitle}
+              slides={slides}
+              followUps={followUps}
+              onFollowUp={(followUp) => handleGenerate(followUp, mode, depth)}
+              onRestart={handleRestart}
+            />
+          )}
+
+          {view === 'slides' && slides.length > 0 && !shouldRenderChat && (
+            <div className="flex flex-col items-center justify-center min-h-screen px-4 pb-12 pt-28 relative z-10">
+              {/* Header */}
+              <div className="text-center mb-8 animate-fade-in">
+                <div className="inline-flex items-center gap-2 glass-card-inner px-4 py-2 mb-4">
+                  <span className="text-zinc-500 text-xs font-semibold tracking-widest uppercase">
+                    Here's information
+                  </span>
+                </div>
+                <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 max-w-xl mx-auto leading-snug">
+                  {questionTitle}
+                </h1>
+              </div>
+
+              {/* Slide Card */}
+              <div className="w-full max-w-2xl">
+                <SlideCard
+                  key={`slide-${currentSlide}`}
+                  slide={slides[currentSlide]}
+                  index={currentSlide}
+                  total={slides.length}
+                  direction={direction}
+                  followUps={followUps}
+                  onFollowUp={(followUp) => handleGenerate(followUp, mode, depth)}
+                />
+              </div>
+
+              {/* Navigation */}
+              <NavigationControls
+                current={currentSlide}
+                total={slides.length}
+                onPrev={handlePrev}
+                onNext={handleNext}
+                onRestart={handleRestart}
+              />
+
+              {/* Back to home */}
+              <button
+                id="btn-back-home"
+                onClick={handleRestart}
+                className="mt-6 text-zinc-500 hover:text-zinc-900 text-sm font-medium transition-colors duration-200 flex items-center gap-1"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                Ask a new question
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

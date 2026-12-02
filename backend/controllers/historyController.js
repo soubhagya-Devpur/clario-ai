@@ -6,6 +6,23 @@ const { getDataDirectory } = require('../services/dataDirectory');
 
 const DATA_DIR = getDataDirectory();
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+const VALID_DEPTHS = new Set(['beginner', 'intermediate', 'advanced']);
+const normalizeFollowUps = (followUps) => (
+  Array.isArray(followUps)
+    ? followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
+    : []
+);
+
+const normalizeHistoryItem = (item) => {
+  const historyItem = typeof item.toObject === 'function' ? item.toObject() : item;
+  return {
+    ...historyItem,
+    followUps: normalizeFollowUps(historyItem.followUps),
+    mode: historyItem.mode === 'code' ? 'code' : 'explain',
+    depth: VALID_DEPTHS.has(historyItem.depth) ? historyItem.depth : 'intermediate',
+  };
+};
+
 const DEMO_HISTORY_ITEMS = [
   {
     question: 'How do distributed systems reach consensus?',
@@ -99,20 +116,34 @@ const ensureDemoHistory = async (userId) => {
 };
 
 // Exported helper for explainController to save new history item
-const addHistoryItem = async (userId, question, slides) => {
+const addHistoryItem = async (
+  userId,
+  question,
+  slides,
+  followUps = [],
+  mode = 'explain',
+  depth = 'intermediate',
+) => {
   if (!userId) return null;
-  
+
+  const savedFields = {
+    userId,
+    question,
+    slides,
+    followUps: normalizeFollowUps(followUps),
+    mode: mode === 'code' ? 'code' : 'explain',
+    depth: VALID_DEPTHS.has(depth) ? depth : 'intermediate',
+  };
+
   try {
     if (isMongooseConnected()) {
-      return await History.create({ userId, question, slides });
+      return await History.create(savedFields);
     } else {
       const historyArr = getLocalHistory();
       const newHistory = {
         _id: Date.now().toString(),
-        userId,
-        question,
-        slides,
-        createdAt: new Date().toISOString()
+        ...savedFields,
+        createdAt: new Date().toISOString(),
       };
       historyArr.push(newHistory);
       saveLocalHistory(historyArr);
@@ -133,12 +164,13 @@ const getHistory = async (req, res) => {
     
     if (isMongooseConnected()) {
       const history = await History.find({ userId }).sort({ createdAt: -1 });
-      return res.json(history);
+      return res.json(history.map(normalizeHistoryItem));
     } else {
       const historyArr = getLocalHistory();
       const userHistory = historyArr
-        .filter(h => h.userId === userId)
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        .filter((item) => String(item.userId) === String(userId))
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .map(normalizeHistoryItem);
       return res.json(userHistory);
     }
   } catch (err) {

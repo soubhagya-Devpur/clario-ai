@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import CodeBlock from './CodeBlock';
+import FollowUpChips from './FollowUpChips';
 import { extractCodeBlock, splitOutputFromCode } from './markdownUtils';
 
 const markdownComponents = {
@@ -22,7 +23,14 @@ const markdownComponents = {
  * @param {number} total - Total number of slides
  * @param {string} direction - 'right' | 'left' for entry animation
  */
-export default function SlideCard({ slide, index, total, direction = 'right' }) {
+export default function SlideCard({
+  slide,
+  index,
+  total,
+  direction = 'right',
+  followUps,
+  onFollowUp,
+}) {
   const badgeNumber = String(index + 1).padStart(2, '0');
 
   const renderSlideContent = (content) => {
@@ -81,6 +89,7 @@ export default function SlideCard({ slide, index, total, direction = 'right' }) 
               <div key={i} className={`progress-dot ${i === index ? 'active' : ''}`} />
             ))}
           </div>
+          <FollowUpChips followUps={followUps} onSelect={onFollowUp} />
         </div>
       </div>
     </div>

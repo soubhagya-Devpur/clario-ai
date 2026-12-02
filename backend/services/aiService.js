@@ -2,6 +2,12 @@ const Groq = require('groq-sdk');
 
 let groq;
 
+const DEPTH_GUIDANCE = {
+  beginner: 'Use simple analogies, step-by-step intuition, minimal jargon, and beginner-friendly examples.',
+  intermediate: 'Use balanced technical depth and practical examples. Include ASCII architecture or data-structure diagrams where helpful, and time/space complexity tables for algorithms or DSA.',
+  advanced: 'Cover deep internals, edge cases, trade-offs, production optimizations, and rigorous complexity analysis.',
+};
+
 function getGroqClient() {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('Missing GROQ_API_KEY');
@@ -10,6 +16,10 @@ function getGroqClient() {
     groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
   }
   return groq;
+}
+
+function normalizeDepth(depth) {
+  return Object.prototype.hasOwnProperty.call(DEPTH_GUIDANCE, depth) ? depth : 'intermediate';
 }
 
 function capitalizeQuestion(question) {
@@ -25,40 +35,37 @@ function capitalizeQuestion(question) {
 }
 
 /**
- * Calls Groq and returns structured slide data for the given topic.
+ * Calls Groq and returns structured explanation data for the given topic.
  * @param {string} question - The user's question/doubt.
- * @returns {Promise<Array<{title: string, content: string}>>}
+ * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[]}>}
  */
-async function getExplanationSlides(question, mode = 'explain') {
+async function getExplanationSlides(question, mode = 'explain', depth = 'intermediate') {
   const normalizedQuestion = capitalizeQuestion(question);
-  const prompt = mode === 'code'
-    ? `The user requested code or output. Answer directly with working code examples, clear explanations, and sample output for any code you generate.
+  const normalizedDepth = normalizeDepth(depth);
+  const modeInstructions = mode === 'code'
+    ? 'The user requested code or output. Answer directly with working code examples, clear explanations, and sample output for any code you generate.'
+    : 'The user requested a conceptual explanation. Answer clearly and directly in slide form.';
+  const prompt = `${modeInstructions}
 
 User question: ${normalizedQuestion}
 
-Format your response as a JSON array with 1 to 3 items. Each item must include a title and markdown-friendly content:
-[
-  { "title": "...", "content": "..." }
-]
+Return only a valid JSON object with this shape:
+{
+  "slides": [
+    { "title": "...", "content": "..." }
+  ],
+  "followUps": ["...", "...", "..."]
+}
 
-Keep code examples concise and prioritize completing a valid JSON array over extra detail. When including code, add a clear 'Output:' section after the code block showing the expected program output or command result. The content may include markdown code fences for code blocks. Always produce a final answer, do not ask the user to ask again. Return ONLY the JSON array and nothing else.`
-    : `The user requested theoretical information. Answer clearly and directly in slide form.
+Use 1 to 3 concise slides for code answers and 3 to 5 slides for conceptual explanations. Each slide must have a title and markdown-friendly content. Include exactly three short, high-value follow-up questions tailored to this topic. Keep code concise, and when including code add an 'Output:' section with the expected result. Content may include markdown code fences. Prioritize a complete valid JSON object over extra detail.
 
-User question: ${normalizedQuestion}
-
-Format your response as a JSON array of 3 to 5 slides. Each slide object must include a title and content:
-[
-  { "title": "...", "content": "..." },
-  { "title": "...", "content": "..." }
-]
-
-Keep any code examples concise and prioritize completing a valid JSON array over extra detail. The content may include markdown code fences when returning examples. Always produce a final answer, do not ask the user to ask again. Return ONLY the JSON array and nothing else.`;
+Depth: ${normalizedDepth}`;
 
   const completion = await getGroqClient().chat.completions.create({
     messages: [
       {
         role: 'system',
-        content: 'You are Clario, a friendly AI tutor. Always return a valid JSON array of slide objects and no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.',
+        content: `You are Clario, a friendly AI tutor. Follow this depth guidance: ${DEPTH_GUIDANCE[normalizedDepth]} Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`,
       },
       {
         role: 'user',
@@ -71,7 +78,7 @@ Keep any code examples concise and prioritize completing a valid JSON array over
   });
 
   const rawContent = completion.choices[0]?.message?.content?.trim() || '';
-  return parseSlides(rawContent);
+  return parseExplanationResponse(rawContent);
 }
 
 function stripMarkdownCodeFences(rawContent) {
@@ -128,6 +135,15 @@ function extractJsonArray(rawContent) {
   const source = stripMarkdownCodeFences(rawContent);
   for (let startIndex = source.indexOf('['); startIndex !== -1; startIndex = source.indexOf('[', startIndex + 1)) {
     const endIndex = findBalancedEnd(source, startIndex, '[', ']');
+    if (endIndex !== -1) return source.slice(startIndex, endIndex + 1);
+  }
+  return null;
+}
+
+function extractJsonObject(rawContent) {
+  const source = stripMarkdownCodeFences(rawContent);
+  for (let startIndex = source.indexOf('{'); startIndex !== -1; startIndex = source.indexOf('{', startIndex + 1)) {
+    const endIndex = findBalancedEnd(source, startIndex, '{', '}');
     if (endIndex !== -1) return source.slice(startIndex, endIndex + 1);
   }
   return null;
@@ -227,6 +243,22 @@ function normalizeSlide(slide) {
   };
 }
 
+function normalizeFollowUps(followUps) {
+  return Array.isArray(followUps)
+    ? followUps.filter((question) => typeof question === 'string').map((question) => question.trim()).filter(Boolean).slice(0, 3)
+    : [];
+}
+
+function normalizeExplanationResponse(value) {
+  const slides = Array.isArray(value) ? value : value?.slides;
+  if (!isSlideArray(slides)) return null;
+
+  return {
+    slides: slides.map(normalizeSlide),
+    followUps: normalizeFollowUps(Array.isArray(value) ? [] : value.followUps),
+  };
+}
+
 function decodeTolerantString(value) {
   try {
     return JSON.parse(sanitizeJson(`"${value}"`));
@@ -278,32 +310,46 @@ function recoverCompleteSlides(source) {
   return slides;
 }
 
-function parseSlides(rawContent) {
+function parseExplanationResponse(rawContent) {
   const cleanedContent = stripMarkdownCodeFences(rawContent);
+  const jsonObject = extractJsonObject(cleanedContent);
+
+  if (jsonObject) {
+    try {
+      const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(jsonObject)));
+      if (parsedResponse) return parsedResponse;
+    } catch {
+      // Try recovering complete slides from malformed JSON below.
+    }
+  }
+
   const jsonArray = extractJsonArray(cleanedContent);
 
   if (jsonArray) {
     try {
-      const parsed = JSON.parse(sanitizeJson(jsonArray));
-      if (isSlideArray(parsed)) return parsed.map(normalizeSlide);
+      const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(jsonArray)));
+      if (parsedResponse) return parsedResponse;
     } catch {
       // Try recovering individual slides from malformed JSON below.
     }
   }
 
   const recoveredSlides = recoverCompleteSlides(cleanedContent);
-  if (recoveredSlides.length > 0) return recoveredSlides.map(normalizeSlide);
-
-  if (jsonArray || /\[\s*\{/.test(cleanedContent)) {
-    throw new SyntaxError('Unable to recover complete slides from the AI response.');
+  if (recoveredSlides.length > 0) {
+    return {
+      slides: recoveredSlides.map(normalizeSlide),
+      followUps: [],
+    };
   }
 
-  return [
-    {
-      title: 'Answer',
-      content: cleanedContent,
-    },
-  ];
+  if (jsonObject || jsonArray || /^\s*[\[{]/.test(cleanedContent) || /"slides"\s*:/.test(cleanedContent)) {
+    throw new SyntaxError('Unable to recover a valid explanation from the AI response.');
+  }
+
+  return {
+    slides: [{ title: 'Answer', content: cleanedContent }],
+    followUps: [],
+  };
 }
 
 module.exports = { getExplanationSlides };
