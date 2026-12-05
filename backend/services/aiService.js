@@ -108,6 +108,24 @@ Keep all sections technically deep but easy to scan; never write dense walls of 
 
   const followUpsExample = '[]';
 
+    const prompt = `${modeInstructions}
+
+User question: ${normalizedQuestion}
+
+Return only a valid JSON object with exactly these top-level keys and this shape:
+{
+  "slides": [
+    { "title": "...", "content": "..." }
+  ],
+  "followUps": ${followUpsExample}
+}
+
+${responseInstructions}
+
+Depth: ${normalizedDepth}`;
+
+  const systemInstruction = `You are Clario, a friendly AI tutor. ${responseDepthGuidance} ${responseInstructions} Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Every slide must contain exactly "title" and "content". Wrap all code in fenced Markdown blocks with an explicit language tag when code is included, and do not add prose outside the JSON. Never use raw LaTeX math delimiters.`;
+
   async function generateWithPreset(presetKey) {
     const preset = MODEL_PRESETS[presetKey];
     let rawContent;
