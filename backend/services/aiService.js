@@ -64,6 +64,7 @@ function capitalizeQuestion(question) {
 function startsWithCodingIntent(question) {
   return /^(?:please\s+)?(?:write|implement|code|create|program|build|generate)\b|\b(?:code|program|snippet|script|function)\s+(?:for|to|in)\b/i.test(question.trim());
 }
+
 function isGeneralNonCodeQuery(question, mode) {
   if (mode === 'code' || startsWithCodingIntent(question)) return false;
   return /\b(ideas?|brainstorm|tips|roadmap|career|resume|project\s+ideas?|list\s+of|pros\s+and\s+cons|best\s+practices|compare|difference\s+between|why\s+use|when\s+to\s+use)\b/i.test(question.trim());
@@ -80,38 +81,32 @@ async function getExplanationSlides(question, mode = 'explain', _depth = 'advanc
   const selectedModel = Object.prototype.hasOwnProperty.call(MODEL_PRESETS, model) ? model : 'groq-fast';
   const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
   const isCodeResponse = mode === 'code' || startsWithCodingIntent(normalizedQuestion);
+  const isGeneralResponse = isGeneralNonCodeQuery(normalizedQuestion, mode);
+
   const responseDepthGuidance = isCodeResponse
     ? 'Prioritize technical correctness and clean, production-style code while staying concise.'
-    : depthGuidance.guidance;
+    : isGeneralResponse
+      ? 'Give practical, concrete, well-structured insights with bold lead-ins and actionable details.'
+      : depthGuidance.guidance;
+
   const modeInstructions = isCodeResponse
     ? 'Give the user a direct, concise implementation. Keep the code clean, production-style, runnable, and easy to copy.'
-    : 'The user requested a conceptual explanation. Answer clearly and directly in structured slide form.';
+    : isGeneralResponse
+      ? 'The user asked an open-ended, brainstorming, or non-coding question. Answer directly with structured, practical bullet sections—do NOT force code blocks or Big-O complexity sections.'
+      : 'The user requested a technical/CS conceptual explanation. Answer clearly and directly in structured slide form.';
+
   const responseInstructions = isCodeResponse
-    ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). Keep the code copy-pasteable and runnable with the Run button; print or log only the final example result when useful. Do not add verbose tracing, per-iteration print/log calls, unnecessary scaffolding, or test-run noise. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
-    : `Return exactly four sections with these titles and purposes:
+    ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). When writing Python, use ONLY the Python standard library so it runs cleanly in browser Pyodide without third-party packages. Keep the code copy-pasteable and runnable with the Run button; print or log only the final example result when useful. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
+    : isGeneralResponse
+      ? `Return 2 to 3 well-structured sections tailored directly to the user's question (for example, grouping ideas or recommendations logically). Each section must start with one crisp summary sentence followed by 3 to 5 concise, bold-led bullets such as "• **Project Name:** clear description, tech stack, and key value...". Do NOT include code blocks, step-by-step traces, or Big-O complexity sections unless the user explicitly asked for code. Set "followUps" to an empty array.`
+      : `Return exactly four sections with these titles and purposes:
 1. "Core Concept" — one crisp takeaway sentence followed by 3 to 4 concise, bold-led bullets such as "• **Invariant:** ...".
-2. "Clean Code + Example" — complete, readable, runnable code with brief comments and a clean example-usage block at the bottom. Keep the code free of verbose tracing or per-iteration print/log calls; show the walkthrough separately in the next section.
+2. "Clean Code + Example" — complete, readable, runnable code using ONLY the Python standard library (no third-party packages like torch, numpy, or transformers) with brief comments and a clean example-usage block at the bottom. Keep the code free of verbose tracing or per-iteration print/log calls; show the walkthrough separately in the next section.
 3. "Step-by-Step Trace" — show a concrete example and state transitions in a clear, compact fenced text block.
 4. "Complexity & Trade-offs" — concise time/space complexity and practical trade-off bullets.
-Keep all sections technically deep but easy to scan; never write dense walls of text. Include exactly three short, relevant follow-up questions.`;
-  const followUpsExample = isCodeResponse ? '[]' : '["...", "...", "..."]';
-  const prompt = `${modeInstructions}
+Keep all sections technically deep but easy to scan; never write dense walls of text. Set "followUps" to an empty array.`;
 
-User question: ${normalizedQuestion}
-
-Return only a valid JSON object with exactly these top-level keys and this shape:
-{
-  "slides": [
-    { "title": "...", "content": "..." }
-  ],
-  "followUps": ${followUpsExample}
-}
-
-${responseInstructions}
-
-Depth: ${normalizedDepth}`;
-
-  const systemInstruction = `You are Clario, a friendly AI tutor. ${responseDepthGuidance} ${responseInstructions} Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Every slide must contain exactly "title" and "content". Wrap all code in fenced Markdown blocks with an explicit language tag and do not add prose outside the JSON. Never use raw LaTeX math delimiters.`;
+  const followUpsExample = '[]';
 
   async function generateWithPreset(presetKey) {
     const preset = MODEL_PRESETS[presetKey];
