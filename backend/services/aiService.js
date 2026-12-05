@@ -62,8 +62,9 @@ function capitalizeQuestion(question) {
 }
 
 function startsWithCodingIntent(question) {
-  return /^(?:please\s+)?(?:write|implement|code|create|program|build|generate)\b/i.test(question.trim());
+  return /^(?:please\s+)?(?:write|implement|code|create|program|build|generate)\b|\b(?:code|program|snippet|script|function)\s+(?:for|to|in)\b/i.test(question.trim());
 }
+
 
 /**
  * Calls the selected model and returns structured explanation data for the given topic.
