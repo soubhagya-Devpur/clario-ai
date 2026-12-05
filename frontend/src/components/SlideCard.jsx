@@ -1,7 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
-import FollowUpChips from './FollowUpChips';
 import {
   extractCodeBlock,
   getSlideContentOrFallback,
@@ -39,8 +38,6 @@ export default function SlideCard({
   index,
   total,
   direction = 'right',
-  followUps,
-  onFollowUp,
 }) {
   const badgeNumber = String(index + 1).padStart(2, '0');
 
@@ -104,7 +101,6 @@ export default function SlideCard({
               <div key={i} className={`progress-dot ${i === index ? 'active' : ''}`} />
             ))}
           </div>
-          <FollowUpChips followUps={followUps} onSelect={onFollowUp} />
         </div>
       </div>
     </div>

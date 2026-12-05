@@ -33,20 +33,6 @@ function getStoredModel() {
     : 'groq-fast';
 }
 
-function getModelLabel(model) {
-  return {
-    'groq-fast': 'Fast · GPT-OSS 20B',
-    'groq-reasoning': 'Reasoning · Llama 3.3 70B',
-    'gemini-flash': 'Gemini 2.5 Flash',
-  }[model] || 'Fast · GPT-OSS 20B';
-}
-
-function normalizeFollowUps(followUps) {
-  return Array.isArray(followUps)
-    ? followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
-    : [];
-}
-
 function ExplainerApp() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,15 +43,12 @@ function ExplainerApp() {
 
   const [view, setView] = useState(historyItem ? 'slides' : 'home'); // 'home' | 'loading' | 'slides'
   const [slides, setSlides] = useState(() => historyItem?.slides || []);
-  const [followUps, setFollowUps] = useState(() => normalizeFollowUps(historyItem?.followUps));
   const [currentSlide, setCurrentSlide] = useState(0);
   const [direction, setDirection] = useState('right');
   const [error, setError] = useState(null);
   const [questionTitle, setQuestionTitle] = useState(historyItem?.question || '');
   const [mode, setMode] = useState(historyItem?.mode === 'code' ? 'code' : 'explain');
   const [model, setModel] = useState(getStoredModel);
-  const [usedModel, setUsedModel] = useState(historyItem?.usedModel || null);
-  const [responseTimeMs, setResponseTimeMs] = useState(null);
   const [loading, setLoading] = useState(false);
   const [historyItems, setHistoryItems] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -209,10 +192,7 @@ function ExplainerApp() {
       if (requestId === generationRequestId.current) {
         setQuestionTitle(data.question || question);
         setMode(data.mode === 'code' ? 'code' : 'explain');
-        setUsedModel(data.usedModel);
-        setResponseTimeMs(data.responseTimeMs ?? null);
         setSlides(data.slides);
-        setFollowUps(data.followUps);
         setCurrentSlide(0);
         setDirection('right');
         setActiveHistoryId(null);
@@ -260,12 +240,9 @@ function ExplainerApp() {
     generationRequestId.current += 1;
     setLoading(false);
     setSlides([]);
-    setFollowUps([]);
     setCurrentSlide(0);
     setQuestionTitle('');
     setError(null);
-    setUsedModel(null);
-    setResponseTimeMs(null);
     setActiveHistoryId(null);
     setInputResetKey((key) => key + 1);
     setView('home');
@@ -275,11 +252,8 @@ function ExplainerApp() {
     generationRequestId.current += 1;
     setLoading(false);
     setSlides(Array.isArray(item.slides) ? item.slides : []);
-    setFollowUps(normalizeFollowUps(item.followUps));
     setQuestionTitle(item.question || '');
     setMode(item.mode === 'code' ? 'code' : 'explain');
-    setUsedModel(item.usedModel || null);
-    setResponseTimeMs(null);
     setCurrentSlide(0);
     setDirection('right');
     setError(null);
@@ -380,10 +354,6 @@ function ExplainerApp() {
             <ChatView
               question={questionTitle}
               slides={slides}
-              followUps={followUps}
-              usedModel={usedModel}
-              responseTimeMs={responseTimeMs}
-              onFollowUp={(followUp) => handleGenerate(followUp, mode, model)}
               onRestart={handleRestart}
             />
           )}
@@ -397,14 +367,6 @@ function ExplainerApp() {
                     Here's information
                   </span>
                 </div>
-                {(usedModel || Number.isFinite(responseTimeMs)) && (
-                  <div className="mb-4 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-500">
-                    {usedModel && <span className="answer-telemetry">Answered by {getModelLabel(usedModel)}</span>}
-                    {Number.isFinite(responseTimeMs) && (
-                      <span className="answer-telemetry">{responseTimeMs} ms</span>
-                    )}
-                  </div>
-                )}
                 <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 max-w-xl mx-auto leading-snug">
                   {questionTitle}
                 </h1>
@@ -418,8 +380,6 @@ function ExplainerApp() {
                   index={currentSlide}
                   total={slides.length}
                   direction={direction}
-                  followUps={followUps}
-                  onFollowUp={(followUp) => handleGenerate(followUp, mode, model)}
                 />
               </div>
 

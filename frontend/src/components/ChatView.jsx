@@ -1,7 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
-import FollowUpChips from './FollowUpChips';
 import {
   extractCodeBlock,
   getSlideContentOrFallback,
@@ -77,21 +76,9 @@ function renderChatContent(content) {
   });
 }
 
-function getModelLabel(model) {
-  return {
-    'groq-fast': 'Fast · GPT-OSS 20B',
-    'groq-reasoning': 'Reasoning · Llama 3.3 70B',
-    'gemini-flash': 'Gemini 2.5 Flash',
-  }[model] || null;
-}
-
 export default function ChatView({
   question,
   slides,
-  followUps,
-  usedModel,
-  responseTimeMs,
-  onFollowUp,
   onRestart,
 }) {
   return (
@@ -111,15 +98,7 @@ export default function ChatView({
         </div>
 
         <div className="answer-sections space-y-4">
-          <div className="answer-meta">
-            <p className="clario-badge">Clario</p>
-            {getModelLabel(usedModel) && (
-              <span className="answer-telemetry">Answered by {getModelLabel(usedModel)}</span>
-            )}
-            {Number.isFinite(responseTimeMs) && (
-              <span className="answer-telemetry">{responseTimeMs} ms</span>
-            )}
-          </div>
+          <p className="clario-badge">Clario</p>
           <div className="space-y-4">
             {slides.map((slide, index) => (
               <section key={`${slide?.title || 'Answer'}-${index}`} className="answer-section">
@@ -131,7 +110,6 @@ export default function ChatView({
             ))}
           </div>
         </div>
-        <FollowUpChips followUps={followUps} onSelect={onFollowUp} />
       </div>
     </div>
   );
