@@ -64,7 +64,10 @@ function capitalizeQuestion(question) {
 function startsWithCodingIntent(question) {
   return /^(?:please\s+)?(?:write|implement|code|create|program|build|generate)\b|\b(?:code|program|snippet|script|function)\s+(?:for|to|in)\b/i.test(question.trim());
 }
-
+function isGeneralNonCodeQuery(question, mode) {
+  if (mode === 'code' || startsWithCodingIntent(question)) return false;
+  return /\b(ideas?|brainstorm|tips|roadmap|career|resume|project\s+ideas?|list\s+of|pros\s+and\s+cons|best\s+practices|compare|difference\s+between|why\s+use|when\s+to\s+use)\b/i.test(question.trim());
+}
 
 /**
  * Calls the selected model and returns structured explanation data for the given topic.
