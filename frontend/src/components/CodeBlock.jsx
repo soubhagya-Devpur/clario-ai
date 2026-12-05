@@ -1,6 +1,56 @@
 import { useState } from 'react';
 import { runCode, supportsRun } from '../utils/pyodideRunner';
 
+const PYTHON_KEYWORDS = new Set([
+  'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def',
+  'del', 'elif', 'else', 'except', 'False', 'finally', 'for', 'from', 'global',
+  'if', 'import', 'in', 'is', 'lambda', 'None', 'nonlocal', 'not', 'or', 'pass',
+  'raise', 'return', 'True', 'try', 'while', 'with', 'yield',
+]);
+const JAVASCRIPT_KEYWORDS = new Set([
+  'as', 'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'default', 'delete', 'else', 'export', 'extends', 'false', 'finally', 'for',
+  'from', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null',
+  'return', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof',
+  'undefined', 'var', 'void', 'while', 'yield', 'public', 'private', 'protected',
+  'int', 'long', 'float', 'double', 'char', 'bool', 'boolean', 'String', 'include',
+  'using', 'namespace', 'std',
+]);
+const PYTHON_TOKENS = /(#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)\b|\b(?:0[xX][\da-fA-F_]+|0[bBoO][\da-fA-F_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?[\d_]+)?)\b)/g;
+const C_STYLE_TOKENS = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:as|async|await|break|case|catch|class|const|continue|default|delete|else|export|extends|false|finally|for|from|function|if|import|in|instanceof|let|new|null|return|static|super|switch|this|throw|true|try|typeof|undefined|var|void|while|yield|public|private|protected|int|long|float|double|char|bool|boolean|String|include|using|namespace|std)\b|\b(?:0[xX][\da-fA-F_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?[\d_]+)?)\b)/g;
+
+function highlightCode(code, language) {
+  const source = String(code ?? '');
+  const isPython = ['python', 'py'].includes(String(language).toLowerCase());
+  const isCodeLanguage = isPython
+    || ['javascript', 'js', 'java', 'cpp', 'c', 'typescript', 'ts'].includes(String(language).toLowerCase());
+
+  if (!isCodeLanguage) return source;
+
+  const tokens = source.split(isPython ? PYTHON_TOKENS : C_STYLE_TOKENS);
+  const keywords = isPython ? PYTHON_KEYWORDS : JAVASCRIPT_KEYWORDS;
+
+  return tokens.map((token, index) => {
+    if (!token) return null;
+
+    let tokenType = '';
+    if ((isPython && token.startsWith('#'))
+      || (!isPython && (token.startsWith('//') || token.startsWith('/*')))) {
+      tokenType = 'comment';
+    } else if (['"', "'", '`'].includes(token[0])) {
+      tokenType = 'string';
+    } else if (/^(?:\d|\.\d)/.test(token)) {
+      tokenType = 'number';
+    } else if (keywords.has(token)) {
+      tokenType = 'keyword';
+    }
+
+    return tokenType
+      ? <span className={`syntax-token-${tokenType}`} key={index}>{token}</span>
+      : token;
+  });
+}
+
 function getTraceType(line) {
   if (/^\s*step\b/i.test(line)) return 'step';
   if (/->/.test(line)) return 'transition';
@@ -98,7 +148,7 @@ export default function CodeBlock({ code, language = 'code', variant = 'source' 
         </div>
       </div>
       <pre className="code-block-content">
-        <code>{code}</code>
+        <code>{highlightCode(code, language)}</code>
       </pre>
       {runResult && (
         <section className="code-run-panel" aria-label="Code execution output" aria-live="polite">

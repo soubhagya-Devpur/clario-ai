@@ -71,15 +71,11 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
 
   assert.equal(groqModel, 'openai/gpt-oss-20b');
   assert.match(groqRequests[0].messages[1].content, /Depth: advanced/);
-  assert.match(groqRequests[0].messages[0].content, /Never write dense walls of text/);
-  assert.match(groqRequests[0].messages[0].content, /exactly four slides/);
-  assert.match(groqRequests[0].messages[0].content, /Complete Implementation/);
-  assert.match(groqRequests[0].messages[0].content, /multiple normal and edge-case tests/);
-  assert.match(groqRequests[0].messages[0].content, /print a clear step-by-step state trace/);
-  assert.match(groqRequests[0].messages[0].content, /fenced Markdown code blocks with an explicit language tag/);
-  assert.match(groqRequests[0].messages[0].content, /Never output code lines outside a fenced block/);
-  assert.match(groqRequests[0].messages[0].content, /fenced Markdown code blocks with an explicit language tag/);
-  assert.match(groqRequests[0].messages[0].content, /Never output code lines outside a fenced block/);
+  assert.match(groqRequests[0].messages[0].content, /never write dense walls of text/i);
+  assert.match(groqRequests[0].messages[0].content, /exactly four sections/);
+  assert.match(groqRequests[0].messages[0].content, /Clean Code \+ Example/);
+  assert.match(groqRequests[0].messages[0].content, /Step-by-Step Trace/);
+  assert.match(groqRequests[0].messages[0].content, /free of verbose tracing/);
   assert.match(groqRequests[0].messages[1].content, /• \*\*Invariant:\*\*/);
   assert.equal(groqRequests[0].max_tokens, 8192);
   assert.equal(parsed.usedModel, 'groq-fast');
@@ -88,6 +84,41 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
   assert.equal(parsed.slides[0].content, expectedContent);
   assert.notEqual(parsed.slides[0].content, 'A detailed answer was not available for this section.');
   assert.deepEqual(parsed.followUps, ['How does binary search handle duplicates?']);
+});
+
+test('Code mode requests a compact code-first response', async () => {
+  groqRequests = [];
+  groqResponse = JSON.stringify({
+    slides: [{
+      title: 'Implementation',
+      content: 'Binary search finds a target in a sorted list.\n\n```python\ndef binary_search(values, target):\n    # Example usage\n    print(binary_search([1, 3, 5], 3))\n```',
+    }],
+    followUps: [],
+  });
+
+  const parsed = await getExplanationSlides('binary search', 'code');
+  const systemPrompt = groqRequests[0].messages[0].content;
+
+  assert.match(systemPrompt, /Return one section by default, with no more than two sections/);
+  assert.match(systemPrompt, /immediately followed by a fenced code block/);
+  assert.match(systemPrompt, /Example usage/);
+  assert.match(systemPrompt, /Do not add verbose tracing/);
+  assert.doesNotMatch(systemPrompt, /exactly four sections/);
+  assert.equal(parsed.slides.length, 1);
+  assert.deepEqual(parsed.followUps, []);
+});
+
+test('direct coding intent uses the compact code prompt in Explain mode', async () => {
+  groqRequests = [];
+  groqResponse = JSON.stringify({
+    slides: [{ title: 'Implementation', content: 'A clean solution.' }],
+    followUps: [],
+  });
+
+  await getExplanationSlides('Write a Python function that reverses a list');
+
+  assert.match(groqRequests[0].messages[0].content, /Return one section by default/);
+  assert.match(groqRequests[0].messages[1].content, /direct, concise implementation/);
 });
 
 test('parses a top-level slide array', async () => {

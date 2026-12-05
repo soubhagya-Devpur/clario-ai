@@ -518,7 +518,7 @@ body {
 .code-block {
   overflow: hidden;
   border-radius: 8px;
-  background: #18181B;
+  background: #111318;
   color: #F4F4F5;
 }
 
@@ -627,7 +627,7 @@ body {
   color: #F4F4F5;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.75;
   white-space: pre;
 }
 
@@ -640,9 +640,27 @@ body {
   color: inherit;
 }
 
+.syntax-token-keyword {
+  color: #C4B5FD;
+  font-weight: 600;
+}
+
+.syntax-token-string {
+  color: #A5D6A7;
+}
+
+.syntax-token-number {
+  color: #F2CC60;
+}
+
+.syntax-token-comment {
+  color: #7B8496;
+  font-style: italic;
+}
+
 .code-run-panel {
   border-top: 1px solid rgba(244, 244, 245, 0.12);
-  background: #111113;
+  background: #161822;
 }
 
 .code-run-panel-header {

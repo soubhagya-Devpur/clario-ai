@@ -61,6 +61,10 @@ function capitalizeQuestion(question) {
   return characters.join('');
 }
 
+function startsWithCodingIntent(question) {
+  return /^(?:please\s+)?(?:write|implement|code|create|program|build|generate)\b/i.test(question.trim());
+}
+
 /**
  * Calls the selected model and returns structured explanation data for the given topic.
  * @param {string} question - The user's question/doubt.
@@ -71,32 +75,39 @@ async function getExplanationSlides(question, mode = 'explain', _depth = 'advanc
   const normalizedDepth = 'advanced';
   const selectedModel = Object.prototype.hasOwnProperty.call(MODEL_PRESETS, model) ? model : 'groq-fast';
   const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
-  const modeInstructions = mode === 'code'
-    ? 'The user requested Code mode. For programming questions, provide focused working code, a clear explanation, and expected output. For general or non-programming questions, still answer the question clearly in structured prose; include a small illustrative code example only when genuinely relevant. Never return an empty code block or blank slide.'
-    : 'The user requested a conceptual explanation. Answer clearly and directly in slide form.';
+  const isCodeResponse = mode === 'code' || startsWithCodingIntent(normalizedQuestion);
+  const responseDepthGuidance = isCodeResponse
+    ? 'Prioritize technical correctness and clean, production-style code while staying concise.'
+    : depthGuidance.guidance;
+  const modeInstructions = isCodeResponse
+    ? 'Give the user a direct, concise implementation. Keep the code clean, production-style, runnable, and easy to copy.'
+    : 'The user requested a conceptual explanation. Answer clearly and directly in structured slide form.';
+  const responseInstructions = isCodeResponse
+    ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). Keep the code copy-pasteable and runnable with the Run button; print or log only the final example result when useful. Do not add verbose tracing, per-iteration print/log calls, unnecessary scaffolding, or test-run noise. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
+    : `Return exactly four sections with these titles and purposes:
+1. "Core Concept" — one crisp takeaway sentence followed by 3 to 4 concise, bold-led bullets such as "• **Invariant:** ...".
+2. "Clean Code + Example" — complete, readable, runnable code with brief comments and a clean example-usage block at the bottom. Keep the code free of verbose tracing or per-iteration print/log calls; show the walkthrough separately in the next section.
+3. "Step-by-Step Trace" — show a concrete example and state transitions in a clear, compact fenced text block.
+4. "Complexity & Trade-offs" — concise time/space complexity and practical trade-off bullets.
+Keep all sections technically deep but easy to scan; never write dense walls of text. Include exactly three short, relevant follow-up questions.`;
+  const followUpsExample = isCodeResponse ? '[]' : '["...", "...", "..."]';
   const prompt = `${modeInstructions}
 
 User question: ${normalizedQuestion}
 
-Return only a valid JSON object with this shape:
+Return only a valid JSON object with exactly these top-level keys and this shape:
 {
   "slides": [
     { "title": "...", "content": "..." }
   ],
-  "followUps": ["...", "...", "..."]
+  "followUps": ${followUpsExample}
 }
 
-Create ${depthGuidance.slides} sections with exactly these titles and purposes:
-1. "Core Concept & Intuition" — open with one crisp takeaway sentence, then give 4 to 5 detailed, concise bullets covering invariants, mechanics, and edge cases. Format every bullet with a bold lead-in, such as "• **Invariant:** ...".
-2. "Complete Implementation" — provide full, clean, runnable code for the concept, including necessary helper functions, brief useful comments, and multiple test cases for normal and edge-case inputs with expected outputs. Runnable implementations must print a clear step-by-step state trace as they execute (for example, low, mid, and high on every search iteration), followed by final test results. Do not substitute pseudocode when a real implementation is possible. Wrap every code example and test in a fenced Markdown code block with an explicit language tag, and never output raw unfenced code lines.
-3. "Step-by-Step Execution Trace" — show a concrete example and exact variable or state transitions as a clean ASCII walkthrough inside a fenced code block tagged "text".
-4. "Complexity & Production Trade-offs" — explain time and space Big-O, memory/cache behavior, and practical engineering trade-offs with concise bold-led bullets.
-
-Keep all four sections technically deep but easy to scan. Use one- or two-sentence paragraphs at most; never write dense walls of text or long multi-sentence paragraphs. For algorithms, data structures, and system architecture, make the execution trace show the changing state at each step. Prioritize a complete valid JSON object over extra prose. Include exactly three short, high-value follow-up questions tailored to this topic. When code runs tests, include their expected outputs.
+${responseInstructions}
 
 Depth: ${normalizedDepth}`;
 
-  const systemInstruction = `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, answer the programming question directly; for other questions, use a small runnable example that illustrates the central mechanism. Never return empty code blocks or blank slide content. Never write dense walls of text or long multi-sentence paragraphs. Return exactly four slides titled "Core Concept & Intuition", "Complete Implementation", "Step-by-Step Execution Trace", and "Complexity & Production Trade-offs", in that order. The first slide must start with one crisp takeaway sentence and then contain 4 to 5 detailed, concise bullets about invariants, mechanics, and edge cases, each with a bold lead-in. The implementation slide must contain complete, clean, runnable code with helper functions, brief comments, multiple normal and edge-case tests, and their expected outputs; runnable implementations must print a clear step-by-step state trace as they execute (for example, low, mid, and high on every search iteration) as well as final test results. Do not replace real code with pseudocode when implementation is possible. Wrap ALL code examples, implementations, tests, and trace snippets in fenced Markdown code blocks with an explicit language tag such as python, javascript, java, cpp, or text. Never output code lines outside a fenced block. The trace slide must show a concrete example with exact variable or state transitions in a fenced text block. The final slide must cover time and space Big-O, memory/cache behavior, and production trade-offs in concise bold-led bullets. Keep all prose concise and scannable while preserving technical depth. Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Each slide must contain exactly "title" and "content"; followUps must contain exactly three short strings. Do not add prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`;
+  const systemInstruction = `You are Clario, a friendly AI tutor. ${responseDepthGuidance} ${responseInstructions} Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Every slide must contain exactly "title" and "content". Wrap all code in fenced Markdown blocks with an explicit language tag and do not add prose outside the JSON. Never use raw LaTeX math delimiters.`;
 
   async function generateWithPreset(presetKey) {
     const preset = MODEL_PRESETS[presetKey];
