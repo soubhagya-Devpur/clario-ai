@@ -30,6 +30,21 @@ function normalizeDepth(depth) {
   return ['beginner', 'intermediate', 'advanced'].includes(depth) ? depth : 'intermediate';
 }
 
+function getStoredModel() {
+  const storedModel = localStorage.getItem('clario_model');
+  return ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(storedModel)
+    ? storedModel
+    : 'groq-fast';
+}
+
+function getModelLabel(model) {
+  return {
+    'groq-fast': 'Fast · GPT-OSS 20B',
+    'groq-reasoning': 'Reasoning · Llama 3.3 70B',
+    'gemini-flash': 'Gemini 2.5 Flash',
+  }[model] || 'Fast · GPT-OSS 20B';
+}
+
 function normalizeFollowUps(followUps) {
   return Array.isArray(followUps)
     ? followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
@@ -53,6 +68,9 @@ function ExplainerApp() {
   const [questionTitle, setQuestionTitle] = useState(historyItem?.question || '');
   const [mode, setMode] = useState(historyItem?.mode === 'code' ? 'code' : 'explain');
   const [depth, setDepth] = useState(() => normalizeDepth(historyItem?.depth));
+  const [model, setModel] = useState(getStoredModel);
+  const [usedModel, setUsedModel] = useState(historyItem?.usedModel || null);
+  const [responseTimeMs, setResponseTimeMs] = useState(null);
   const [loading, setLoading] = useState(false);
   const [historyItems, setHistoryItems] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -169,8 +187,16 @@ function ExplainerApp() {
     }
   }, [user, navigate]);
 
+  const handleModelChange = (selectedModel) => {
+    const normalizedModel = ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(selectedModel)
+      ? selectedModel
+      : 'groq-fast';
+    setModel(normalizedModel);
+    localStorage.setItem('clario_model', normalizedModel);
+  };
+
   // Handle question generation
-  const handleGenerate = async (question, selectedMode, selectedDepth = depth) => {
+  const handleGenerate = async (question, selectedMode, selectedDepth = depth, selectedModel = model) => {
     if (isDemoUser && demoRemaining <= 0) return;
     const requestId = generationRequestId.current + 1;
     generationRequestId.current = requestId;
@@ -183,7 +209,7 @@ function ExplainerApp() {
     setView('loading');
 
     try {
-      const data = await explainQuestion(question, userId, selectedMode, normalizedDepth);
+      const data = await explainQuestion(question, userId, selectedMode, normalizedDepth, selectedModel);
       if (isDemoUser && Number.isInteger(data.demoRemaining)) {
         updateDemoRemaining(data.demoRemaining);
       }
@@ -191,6 +217,8 @@ function ExplainerApp() {
         setQuestionTitle(data.question || question);
         setMode(data.mode === 'code' ? 'code' : 'explain');
         setDepth(normalizeDepth(data.depth));
+        setUsedModel(data.usedModel);
+        setResponseTimeMs(data.responseTimeMs ?? null);
         setSlides(data.slides);
         setFollowUps(data.followUps);
         setCurrentSlide(0);
@@ -244,6 +272,8 @@ function ExplainerApp() {
     setCurrentSlide(0);
     setQuestionTitle('');
     setError(null);
+    setUsedModel(null);
+    setResponseTimeMs(null);
     setActiveHistoryId(null);
     setInputResetKey((key) => key + 1);
     setView('home');
@@ -257,6 +287,8 @@ function ExplainerApp() {
     setQuestionTitle(item.question || '');
     setMode(item.mode === 'code' ? 'code' : 'explain');
     setDepth(normalizeDepth(item.depth));
+    setUsedModel(item.usedModel || null);
+    setResponseTimeMs(null);
     setCurrentSlide(0);
     setDirection('right');
     setError(null);
@@ -334,6 +366,8 @@ function ExplainerApp() {
               onModeChange={setMode}
               depth={depth}
               onDepthChange={setDepth}
+              model={model}
+              onModelChange={handleModelChange}
             />
           )}
 
@@ -358,7 +392,9 @@ function ExplainerApp() {
               question={questionTitle}
               slides={slides}
               followUps={followUps}
-              onFollowUp={(followUp) => handleGenerate(followUp, mode, depth)}
+              usedModel={usedModel}
+              responseTimeMs={responseTimeMs}
+              onFollowUp={(followUp) => handleGenerate(followUp, mode, depth, model)}
               onRestart={handleRestart}
             />
           )}
@@ -372,6 +408,14 @@ function ExplainerApp() {
                     Here's information
                   </span>
                 </div>
+                {(usedModel || Number.isFinite(responseTimeMs)) && (
+                  <div className="mb-4 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-500">
+                    {usedModel && <span className="answer-telemetry">Answered by {getModelLabel(usedModel)}</span>}
+                    {Number.isFinite(responseTimeMs) && (
+                      <span className="answer-telemetry">{responseTimeMs} ms</span>
+                    )}
+                  </div>
+                )}
                 <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 max-w-xl mx-auto leading-snug">
                   {questionTitle}
                 </h1>
@@ -386,7 +430,7 @@ function ExplainerApp() {
                   total={slides.length}
                   direction={direction}
                   followUps={followUps}
-                  onFollowUp={(followUp) => handleGenerate(followUp, mode, depth)}
+                  onFollowUp={(followUp) => handleGenerate(followUp, mode, depth, model)}
                 />
               </div>
 

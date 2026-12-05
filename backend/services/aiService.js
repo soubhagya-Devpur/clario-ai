@@ -1,6 +1,14 @@
 const Groq = require('groq-sdk');
+const { GoogleGenAI } = require('@google/genai');
 
 let groq;
+let gemini;
+
+const MODEL_PRESETS = {
+  'groq-fast': { provider: 'groq', model: 'openai/gpt-oss-20b' },
+  'groq-reasoning': { provider: 'groq', model: 'llama-3.3-70b-versatile' },
+  'gemini-flash': { provider: 'gemini', model: 'gemini-2.5-flash' },
+};
 
 const DEPTH_GUIDANCE = {
   beginner: {
@@ -32,6 +40,16 @@ function getGroqClient() {
   return groq;
 }
 
+function getGeminiClient() {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error('Missing GEMINI_API_KEY');
+  }
+  if (!gemini) {
+    gemini = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  }
+  return gemini;
+}
+
 function normalizeDepth(depth) {
   return Object.prototype.hasOwnProperty.call(DEPTH_GUIDANCE, depth) ? depth : 'intermediate';
 }
@@ -49,13 +67,14 @@ function capitalizeQuestion(question) {
 }
 
 /**
- * Calls Groq and returns structured explanation data for the given topic.
+ * Calls the selected model and returns structured explanation data for the given topic.
  * @param {string} question - The user's question/doubt.
- * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[]}>}
+ * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[], usedModel: string}>}
  */
-async function getExplanationSlides(question, mode = 'explain', depth = 'intermediate') {
+async function getExplanationSlides(question, mode = 'explain', depth = 'intermediate', model = 'groq-fast') {
   const normalizedQuestion = capitalizeQuestion(question);
   const normalizedDepth = normalizeDepth(depth);
+  const selectedModel = Object.prototype.hasOwnProperty.call(MODEL_PRESETS, model) ? model : 'groq-fast';
   const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
   const modeInstructions = mode === 'code'
     ? 'The user requested Code mode. For programming questions, provide focused working code, a clear explanation, and expected output. For general or non-programming questions, still answer the question clearly in structured prose; include a small illustrative code example only when genuinely relevant. Never return an empty code block or blank slide.'
@@ -76,24 +95,53 @@ Create ${depthGuidance.slides} slides, about ${depthGuidance.words} words per sl
 
 Depth: ${normalizedDepth}`;
 
-  const completion = await getGroqClient().chat.completions.create({
-    messages: [
-      {
-        role: 'system',
-        content: `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, if the question is general or non-programming, provide a useful structured answer instead of forcing code. Never return empty code blocks or blank slide content. Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`,
-      },
-      {
-        role: 'user',
-        content: prompt,
-      },
-    ],
-    model: 'openai/gpt-oss-20b',
-    temperature: 0.45,
-    max_tokens: 4096,
-  });
+  const systemInstruction = `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, if the question is general or non-programming, provide a useful structured answer instead of forcing code. Never return empty code blocks or blank slide content. Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`;
 
-  const rawContent = completion.choices[0]?.message?.content?.trim() || '';
-  return parseExplanationResponse(rawContent);
+  async function generateWithPreset(presetKey) {
+    const preset = MODEL_PRESETS[presetKey];
+    let rawContent;
+
+    if (preset.provider === 'gemini') {
+      const response = await getGeminiClient().models.generateContent({
+        model: preset.model,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          temperature: 0.45,
+          maxOutputTokens: 4096,
+        },
+      });
+      rawContent = response.text?.trim() || '';
+      if (!rawContent) {
+        throw new Error('Gemini returned an empty response.');
+      }
+    } else {
+      const completion = await getGroqClient().chat.completions.create({
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: prompt },
+        ],
+        model: preset.model,
+        temperature: 0.45,
+        max_tokens: 4096,
+      });
+      rawContent = completion.choices[0]?.message?.content?.trim() || '';
+    }
+
+    return { ...parseExplanationResponse(rawContent), usedModel: presetKey };
+  }
+
+  if (selectedModel === 'gemini-flash') {
+    try {
+      return await generateWithPreset(selectedModel);
+    } catch (geminiError) {
+      console.error('Gemini model failed; falling back to groq-fast:', geminiError.message);
+      return generateWithPreset('groq-fast');
+    }
+  }
+
+  return generateWithPreset(selectedModel);
 }
 
 function stripMarkdownCodeFences(rawContent) {

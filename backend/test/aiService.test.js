@@ -2,7 +2,12 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 let groqResponse = '';
+let groqModel = '';
+let geminiResponse = '';
+let geminiError = null;
+let geminiRequest = null;
 const groqModulePath = require.resolve('groq-sdk', { paths: [__dirname] });
+const geminiModulePath = require.resolve('@google/genai', { paths: [__dirname] });
 
 require.cache[groqModulePath] = {
   id: groqModulePath,
@@ -12,16 +17,37 @@ require.cache[groqModulePath] = {
     constructor() {
       this.chat = {
         completions: {
-          create: async () => ({
-            choices: [{ message: { content: groqResponse } }],
-          }),
+          create: async (request) => {
+            groqModel = request.model;
+            return { choices: [{ message: { content: groqResponse } }] };
+          },
         },
       };
     }
   },
 };
 
+require.cache[geminiModulePath] = {
+  id: geminiModulePath,
+  filename: geminiModulePath,
+  loaded: true,
+  exports: {
+    GoogleGenAI: class MockGoogleGenAI {
+      constructor() {
+        this.models = {
+          generateContent: async (request) => {
+            geminiRequest = request;
+            if (geminiError) throw geminiError;
+            return { text: geminiResponse };
+          },
+        };
+      }
+    },
+  },
+};
+
 process.env.GROQ_API_KEY = 'parser-regression-test-key';
+process.env.GEMINI_API_KEY = 'parser-regression-test-key';
 const { getExplanationSlides } = require('../services/aiService');
 
 test('preserves slide content and follow-ups from a top-level Groq JSON object', async () => {
@@ -33,6 +59,7 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
 
   const parsed = await getExplanationSlides('binary search');
 
+  assert.equal(groqModel, 'openai/gpt-oss-20b');
   assert.equal(parsed.slides[0].content, expectedContent);
   assert.notEqual(parsed.slides[0].content, 'A detailed answer was not available for this section.');
   assert.deepEqual(parsed.followUps, ['How does binary search handle duplicates?']);
@@ -69,4 +96,52 @@ test('recovers complete slides from a truncated object response', async () => {
   const parsed = await getExplanationSlides('binary search');
 
   assert.deepEqual(parsed.slides.map((slide) => slide.content), ['Recovered complete slide.']);
+});
+
+test('uses the reasoning Groq preset and reports the model that answered', async () => {
+  groqResponse = JSON.stringify({ slides: [{ title: 'Reasoning', content: 'A careful answer.' }] });
+
+  const parsed = await getExplanationSlides('binary search', 'explain', 'intermediate', 'groq-reasoning');
+
+  assert.equal(groqModel, 'llama-3.3-70b-versatile');
+  assert.equal(parsed.usedModel, 'groq-reasoning');
+});
+
+test('formats Gemini output as JSON and returns the shared structured response', async () => {
+  geminiError = null;
+  geminiResponse = JSON.stringify({
+    slides: [{ title: 'Gemini', content: 'A structured answer.' }],
+    followUps: ['A follow-up?'],
+  });
+
+  const parsed = await getExplanationSlides('binary search', 'explain', 'intermediate', 'gemini-flash');
+
+  assert.equal(geminiRequest.model, 'gemini-2.5-flash');
+  assert.equal(geminiRequest.config.responseMimeType, 'application/json');
+  assert.equal(parsed.slides[0].content, 'A structured answer.');
+  assert.deepEqual(parsed.followUps, ['A follow-up?']);
+  assert.equal(parsed.usedModel, 'gemini-flash');
+});
+
+test('falls back to fast Groq when Gemini fails', async () => {
+  geminiError = new Error('Gemini unavailable');
+  groqResponse = JSON.stringify({ slides: [{ title: 'Fallback', content: 'Groq answered.' }] });
+
+  const parsed = await getExplanationSlides('binary search', 'explain', 'intermediate', 'gemini-flash');
+
+  assert.equal(groqModel, 'openai/gpt-oss-20b');
+  assert.equal(parsed.slides[0].content, 'Groq answered.');
+  assert.equal(parsed.usedModel, 'groq-fast');
+  geminiError = null;
+});
+
+test('falls back to fast Groq when the Gemini API key is missing', async () => {
+  delete process.env.GEMINI_API_KEY;
+  groqResponse = JSON.stringify({ slides: [{ title: 'Fallback', content: 'Groq answered.' }] });
+
+  const parsed = await getExplanationSlides('binary search', 'explain', 'intermediate', 'gemini-flash');
+
+  assert.equal(parsed.usedModel, 'groq-fast');
+  assert.equal(parsed.slides[0].content, 'Groq answered.');
+  process.env.GEMINI_API_KEY = 'parser-regression-test-key';
 });

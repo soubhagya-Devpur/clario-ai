@@ -11,12 +11,12 @@ const DEMO_EMAIL = 'demo@clario.ai';
 const DEMO_LIMIT_MESSAGE = "You've reached the 3-question Instant Demo limit. Create a free account for unlimited access.";
 
 /**
- * POST /api/explain
- * Body: { question: string, mode?: string, depth?: string }
- * Response: { slides: Array<{title, content}>, followUps: string[] }
+ * POST /api/explain or /api/ask
+ * Body: { question: string, mode?: string, depth?: string, model?: string }
+ * Response: { slides: Array<{title, content}>, followUps: string[], usedModel: string }
  */
 async function generateExplanation(req, res) {
-  const { question, userId, mode, depth } = req.body;
+  const { question, userId, mode, depth, model } = req.body;
   const normalizedMode = mode === 'code' ? 'code' : 'explain';
   const normalizedDepth = ['beginner', 'intermediate', 'advanced'].includes(depth)
     ? depth
@@ -80,7 +80,7 @@ async function generateExplanation(req, res) {
 
   try {
     const startedAt = Date.now();
-    const aiResponse = await getExplanationSlides(question.trim(), normalizedMode, normalizedDepth);
+    const aiResponse = await getExplanationSlides(question.trim(), normalizedMode, normalizedDepth, model);
     const slides = Array.isArray(aiResponse) ? aiResponse : aiResponse?.slides;
     const followUps = Array.isArray(aiResponse?.followUps)
       ? aiResponse.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
@@ -112,6 +112,8 @@ async function generateExplanation(req, res) {
       followUps,
       mode: normalizedMode,
       depth: normalizedDepth,
+      usedModel: aiResponse.usedModel || 'groq-fast',
+      responseTimeMs,
       ...(demoSessionId ? { demoRemaining } : {}),
     });
   } catch (err) {
@@ -124,11 +126,11 @@ async function generateExplanation(req, res) {
     }
 
     // Log the FULL error so we can diagnose the real problem
-    console.error('=== Groq API Error ===');
+    console.error('=== AI API Error ===');
     console.error('Message:', err.message);
     console.error('Status:', err.status);
     console.error('Full error:', JSON.stringify(err, Object.getOwnPropertyNames(err), 2));
-    console.error('=======================');
+    console.error('======================');
 
     const msg = (err.message || '').toLowerCase();
 

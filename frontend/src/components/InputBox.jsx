@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * InputBox - Prompt studio for asking a question.
- * @param {function} onGenerate - Called with (question, mode, depth) when submitted.
+ * @param {function} onGenerate - Called with (question, mode, depth, model) when submitted.
  * @param {boolean} loading - Whether a request is in progress.
  * @param {string|null} error - Error message to display.
  */
@@ -14,6 +14,8 @@ export default function InputBox({
   onModeChange,
   depth,
   onDepthChange,
+  model,
+  onModelChange,
 }) {
   const [question, setQuestion] = useState('');
   const textareaRef = useRef(null);
@@ -36,7 +38,7 @@ export default function InputBox({
     event?.preventDefault();
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion || loading) return;
-    onGenerate(trimmedQuestion, mode, depth);
+    onGenerate(trimmedQuestion, mode, depth, model);
   };
 
   const handleKeyDown = (event) => {
@@ -110,6 +112,19 @@ export default function InputBox({
                   </button>
                 ))}
               </div>
+
+              <label className="sr-only" htmlFor="model-selector">Answer model</label>
+              <select
+                id="model-selector"
+                className="command-model-selector"
+                value={model}
+                onChange={(event) => onModelChange(event.target.value)}
+                disabled={loading}
+              >
+                <option value="groq-fast">⚡ Fast (GPT-OSS 20B)</option>
+                <option value="groq-reasoning">🧠 Reasoning (Llama 3.3 70B)</option>
+                <option value="gemini-flash">✨ Gemini 2.5 Flash</option>
+              </select>
             </div>
 
             <div className="command-actions">

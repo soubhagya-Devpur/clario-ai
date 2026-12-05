@@ -46,10 +46,11 @@ export async function loginDemo() {
  * @param {string} question
  * @param {string} [userId] - Optional user ID for saving history
  * @param {string} [depth='intermediate']
- * @returns {Promise<{question: string, slides: Array<{title: string, content: string}>, followUps: string[], mode: string, depth: string, demoRemaining?: number}>}
+ * @param {string} [model='groq-fast']
+ * @returns {Promise<{question: string, slides: Array<{title: string, content: string}>, followUps: string[], mode: string, depth: string, usedModel: string, responseTimeMs?: number, demoRemaining?: number}>}
  */
-export async function explainQuestion(question, userId, mode = 'explain', depth = 'intermediate') {
-  const response = await api.post('/explain', { question, userId, mode, depth });
+export async function explainQuestion(question, userId, mode = 'explain', depth = 'intermediate', model = 'groq-fast') {
+  const response = await api.post('/ask', { question, userId, mode, depth, model });
   if (Array.isArray(response.data)) {
     return {
       question,
@@ -57,6 +58,7 @@ export async function explainQuestion(question, userId, mode = 'explain', depth 
       followUps: [],
       mode,
       depth,
+      usedModel: 'groq-fast',
     };
   }
   if (!Array.isArray(response.data?.slides)) {
@@ -70,6 +72,12 @@ export async function explainQuestion(question, userId, mode = 'explain', depth 
       : [],
     mode: response.data.mode === 'code' ? 'code' : mode,
     depth: ['beginner', 'intermediate', 'advanced'].includes(response.data.depth) ? response.data.depth : depth,
+    usedModel: ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(response.data.usedModel)
+      ? response.data.usedModel
+      : 'groq-fast',
+    ...(Number.isFinite(response.data.responseTimeMs) && response.data.responseTimeMs >= 0
+      ? { responseTimeMs: response.data.responseTimeMs }
+      : {}),
     ...(Number.isInteger(response.data.demoRemaining)
       ? { demoRemaining: response.data.demoRemaining }
       : {}),

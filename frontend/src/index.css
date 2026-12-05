@@ -470,6 +470,33 @@ body {
   text-transform: uppercase;
 }
 
+.answer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.answer-meta .clario-badge {
+  margin: 0;
+}
+
+.answer-telemetry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid #E4E4E7;
+  border-radius: 999px;
+  background: #FAFAFA;
+  color: #71717A;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .answer-section {
   animation: slideEnter 0.3s ease both;
 }
@@ -2431,6 +2458,30 @@ body {
   opacity: 0.6;
 }
 
+.command-model-selector {
+  min-height: 35px;
+  max-width: 230px;
+  padding: 0 28px 0 12px;
+  border: 1px solid #EEEEEE;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+  color: #52525B;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.command-model-selector:focus-visible {
+  outline: 2px solid #0A0A0A;
+  outline-offset: 2px;
+}
+
+.command-model-selector:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .command-actions {
   flex-shrink: 0;
   gap: 13px;
@@ -2708,6 +2759,12 @@ body {
 
   .command-selector {
     padding-inline: 8px;
+    font-size: 10px;
+  }
+
+  .command-model-selector {
+    max-width: 100%;
+    min-height: 32px;
     font-size: 10px;
   }
 
