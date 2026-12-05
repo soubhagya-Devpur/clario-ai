@@ -75,6 +75,7 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
   assert.match(groqRequests[0].messages[0].content, /exactly four slides/);
   assert.match(groqRequests[0].messages[0].content, /Complete Implementation/);
   assert.match(groqRequests[0].messages[0].content, /multiple normal and edge-case tests/);
+  assert.match(groqRequests[0].messages[0].content, /print a clear step-by-step state trace/);
   assert.match(groqRequests[0].messages[0].content, /fenced Markdown code blocks with an explicit language tag/);
   assert.match(groqRequests[0].messages[0].content, /Never output code lines outside a fenced block/);
   assert.match(groqRequests[0].messages[0].content, /fenced Markdown code blocks with an explicit language tag/);
