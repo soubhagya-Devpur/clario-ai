@@ -22,9 +22,9 @@ const DEPTH_GUIDANCE = {
     guidance: 'Use balanced technical depth and practical examples. Add ASCII architecture or data-structure diagrams where useful, and Markdown time/space complexity tables for algorithms or DSA.',
   },
   advanced: {
-    slides: '5 to 7',
-    words: '160 to 240',
-    guidance: 'Be comprehensive and rigorous. Explain under-the-hood internals such as memory layout, cache locality, and pointer overhead when relevant; use analogous mechanisms for other domains. Include at least one concrete, annotated code or pseudocode snippet even in Explain mode, discuss production trade-offs and edge cases, and include a Markdown complexity table with time/space bounds or comparable operation-cost and memory trade-offs.',
+    slides: '4 to 5',
+    words: '110 to 150',
+    guidance: 'Be rigorous but concise. Focus on the core architecture, underlying mechanisms, consequential edge cases, and production trade-offs. Include a short annotated code or pseudocode example when useful and a compact complexity or operation-cost comparison when relevant. Avoid repetition and low-signal detail.',
   },
 };
 const SLIDE_CONTENT_FIELDS = ['content', 'answer', 'text', 'code', 'explanation'];
@@ -87,11 +87,11 @@ Return only a valid JSON object with this shape:
   "followUps": ["...", "...", "..."]
 }
 
-Create ${depthGuidance.slides} slides, about ${depthGuidance.words} words per slide. Each slide must have a title and markdown-friendly content. Include exactly three short, high-value follow-up questions tailored to this topic. Keep code examples focused, and when including code add an 'Output:' section with the expected result. Content may include markdown code fences. Prioritize a complete valid JSON object over extra detail.
+Create ${depthGuidance.slides} focused sections, about ${depthGuidance.words} words per section. For advanced answers, use 4 to 5 concise, high-signal sections and prioritize a complete valid JSON object over elaboration. Each section must have a title and markdown-friendly content. Include exactly three short, high-value follow-up questions tailored to this topic. Keep code examples focused, and when including code add an 'Output:' section with the expected result. Content may include markdown code fences.
 
 Depth: ${normalizedDepth}`;
 
-  const systemInstruction = `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, if the question is general or non-programming, provide a useful structured answer instead of forcing code. Never return empty code blocks or blank slide content. Always return a valid JSON object with slides and followUps, with no prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`;
+  const systemInstruction = `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, if the question is general or non-programming, provide a useful structured answer instead of forcing code. Never return empty code blocks or blank slide content. Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Each slide must contain exactly "title" and "content"; followUps must contain exactly three short strings. Do not add prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`;
 
   async function generateWithPreset(presetKey) {
     const preset = MODEL_PRESETS[presetKey];
@@ -105,7 +105,7 @@ Depth: ${normalizedDepth}`;
           systemInstruction,
           responseMimeType: 'application/json',
           temperature: 0.45,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 6000,
         },
       });
       rawContent = response.text?.trim() || '';
@@ -119,8 +119,8 @@ Depth: ${normalizedDepth}`;
           { role: 'user', content: prompt },
         ],
         model: preset.model,
-        temperature: 0.45,
-        max_tokens: 4096,
+        temperature: presetKey === 'groq-reasoning' ? 0.4 : 0.45,
+        max_tokens: 6000,
         ...(presetKey === 'groq-reasoning'
           ? { response_format: { type: 'json_object' } }
           : {}),
@@ -135,10 +135,8 @@ Depth: ${normalizedDepth}`;
     try {
       return await generateWithPreset(selectedModel);
     } catch (geminiError) {
-      console.error(
-        'Gemini model failed; falling back to groq-fast:',
-        geminiError.error?.error?.message || geminiError.message,
-      );
+      const reason = geminiError?.error?.error?.message || geminiError?.message || String(geminiError);
+      console.warn(`Gemini model failed; falling back to groq-fast: ${reason}`);
       return generateWithPreset('groq-fast');
     }
   }
@@ -148,10 +146,8 @@ Depth: ${normalizedDepth}`;
       return await generateWithPreset(selectedModel);
     } catch (reasoningError) {
       if (reasoningError.status === 401) throw reasoningError;
-      console.error(
-        'Groq reasoning model failed; falling back to groq-fast:',
-        reasoningError.error?.error?.message || reasoningError.message,
-      );
+      const reason = reasoningError?.error?.error?.message || reasoningError?.message || String(reasoningError);
+      console.warn(`Groq reasoning model failed; falling back to groq-fast: ${reason}`);
       return generateWithPreset('groq-fast');
     }
   }
