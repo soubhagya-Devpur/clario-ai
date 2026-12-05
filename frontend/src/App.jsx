@@ -43,6 +43,9 @@ function ExplainerApp() {
 
   const [view, setView] = useState(historyItem ? 'slides' : 'home'); // 'home' | 'loading' | 'slides'
   const [slides, setSlides] = useState(() => historyItem?.slides || []);
+  const [followUps, setFollowUps] = useState(() => (
+    Array.isArray(historyItem?.followUps) ? historyItem.followUps : []
+  ));
   const [currentSlide, setCurrentSlide] = useState(0);
   const [direction, setDirection] = useState('right');
   const [error, setError] = useState(null);
@@ -193,6 +196,7 @@ function ExplainerApp() {
         setQuestionTitle(data.question || question);
         setMode(data.mode === 'code' ? 'code' : 'explain');
         setSlides(data.slides);
+        setFollowUps(Array.isArray(data.followUps) ? data.followUps : []);
         setCurrentSlide(0);
         setDirection('right');
         setActiveHistoryId(null);
@@ -219,6 +223,12 @@ function ExplainerApp() {
     }
   };
 
+  const handleSelectFollowUp = (questionText) => {
+    const followUpQuestion = typeof questionText === 'string' ? questionText.trim() : '';
+    if (!followUpQuestion || loading) return;
+    return handleGenerate(followUpQuestion, mode, model);
+  };
+
 
 
   // Navigation
@@ -240,6 +250,7 @@ function ExplainerApp() {
     generationRequestId.current += 1;
     setLoading(false);
     setSlides([]);
+    setFollowUps([]);
     setCurrentSlide(0);
     setQuestionTitle('');
     setError(null);
@@ -252,6 +263,7 @@ function ExplainerApp() {
     generationRequestId.current += 1;
     setLoading(false);
     setSlides(Array.isArray(item.slides) ? item.slides : []);
+    setFollowUps(Array.isArray(item.followUps) ? item.followUps : []);
     setQuestionTitle(item.question || '');
     setMode(item.mode === 'code' ? 'code' : 'explain');
     setCurrentSlide(0);
@@ -354,6 +366,8 @@ function ExplainerApp() {
             <ChatView
               question={questionTitle}
               slides={slides}
+              followUps={followUps}
+              onSelectFollowUp={handleSelectFollowUp}
               onRestart={handleRestart}
             />
           )}
@@ -380,17 +394,21 @@ function ExplainerApp() {
                   index={currentSlide}
                   total={slides.length}
                   direction={direction}
+                  followUps={followUps}
+                  onSelectFollowUp={handleSelectFollowUp}
                 />
               </div>
 
               {/* Navigation */}
-              <NavigationControls
-                current={currentSlide}
-                total={slides.length}
-                onPrev={handlePrev}
-                onNext={handleNext}
-                onRestart={handleRestart}
-              />
+              {slides.length > 1 && (
+                <NavigationControls
+                  current={currentSlide}
+                  total={slides.length}
+                  onPrev={handlePrev}
+                  onNext={handleNext}
+                  onRestart={handleRestart}
+                />
+              )}
 
               {/* Back to home */}
               <button

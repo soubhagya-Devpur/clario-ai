@@ -38,8 +38,11 @@ export default function SlideCard({
   index,
   total,
   direction = 'right',
+  followUps = [],
+  onSelectFollowUp,
 }) {
   const badgeNumber = String(index + 1).padStart(2, '0');
+  const hasMultipleSlides = total > 1;
 
   const renderSlideContent = (content) => {
     const parts = getSlideContentOrFallback(content).split(/(```[\s\S]*?```)/g);
@@ -79,14 +82,16 @@ export default function SlideCard({
         <div className="h-1.5 w-full bg-zinc-200" />
 
         <div className="space-y-4 p-4 sm:p-6">
-          <div className="flex items-center justify-between">
-            <span className="slide-badge">
-              SLIDE {index + 1} / {total}
-            </span>
-            <span className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-mono text-sm font-bold text-zinc-600">
-              {badgeNumber}
-            </span>
-          </div>
+          {hasMultipleSlides && (
+            <div className="flex items-center justify-between">
+              <span className="slide-badge">
+                SLIDE {index + 1} / {total}
+              </span>
+              <span className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-mono text-sm font-bold text-zinc-600">
+                {badgeNumber}
+              </span>
+            </div>
+          )}
 
           <h2 className="text-2xl font-extrabold leading-tight text-zinc-900 md:text-3xl">
             {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
@@ -96,11 +101,28 @@ export default function SlideCard({
 
           <div className="text-zinc-700">{renderSlideContent(slide?.content)}</div>
 
-          <div className="flex gap-1.5">
-            {Array.from({ length: total }).map((_, i) => (
-              <div key={i} className={`progress-dot ${i === index ? 'active' : ''}`} />
-            ))}
-          </div>
+          {hasMultipleSlides && (
+            <div className="flex gap-1.5">
+              {Array.from({ length: total }).map((_, i) => (
+                <div key={i} className={`progress-dot ${i === index ? 'active' : ''}`} />
+              ))}
+            </div>
+          )}
+
+          {followUps.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2" aria-label="Suggested follow-up questions">
+              {followUps.map((followUp, followUpIndex) => (
+                <button
+                  key={`${followUp}-${followUpIndex}`}
+                  type="button"
+                  onClick={() => onSelectFollowUp(followUp)}
+                  className="max-w-full break-words rounded-full border border-neutral-200 px-3 py-1.5 text-left text-xs font-medium transition hover:bg-neutral-100"
+                >
+                  {followUp}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

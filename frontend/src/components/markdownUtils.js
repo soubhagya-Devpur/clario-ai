@@ -22,20 +22,20 @@ export function normalizeMarkdownContent(content) {
   const normalizedQuotes = content
     .replace(/\\"/g, '"')
     .replace(/\r\n?/g, '\n');
-  const parts = normalizedQuotes.split(/(```[\s\(\S\)]*?```)/g);
+  const parts = normalizedQuotes.split(/(```[\s\S]*?```)/g);
 
   return parts.map((part, index) => {
     if (index % 2 === 0) {
       return wrapUnfencedCodeBlocks(part.replace(/\\n/g, '\n'));
     }
 
-    const fence = part.match(/^```([^\n`]*)(?:\\n|\n)?([\s\(\S\)]*?)```$/);
+    const fence = part.match(/^```([^\n`]*)(?:\\n|\n)?([\s\S]*?)```$/);
     if (!fence) return part;
 
     const language = fence[1].trim();
     const rawCode = fence[2].replace(/^(?:\\n|\n)+|(?:\\n|\n)+$/g, '');
     const safeCode = rawCode.replace(
-      /("""[\s\(\S\)]*?"""|'''[\s\(\S\)]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\\n/g,
+      /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\\n/g,
       (match, quoted) => (quoted ? quoted : '\n')
     );
     return `\n\`\`\`${language}\n${safeCode}\n\`\`\`\n`;

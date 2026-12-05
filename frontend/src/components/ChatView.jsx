@@ -79,6 +79,8 @@ function renderChatContent(content) {
 export default function ChatView({
   question,
   slides,
+  followUps = [],
+  onSelectFollowUp,
   onRestart,
 }) {
   return (
@@ -110,6 +112,21 @@ export default function ChatView({
             ))}
           </div>
         </div>
+
+        {followUps.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2" aria-label="Suggested follow-up questions">
+            {followUps.map((followUp, index) => (
+              <button
+                key={`${followUp}-${index}`}
+                type="button"
+                onClick={() => onSelectFollowUp(followUp)}
+                className="max-w-full break-words rounded-full border border-neutral-200 px-3 py-1.5 text-left text-xs font-medium transition hover:bg-neutral-100"
+              >
+                {followUp}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
