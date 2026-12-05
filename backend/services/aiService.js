@@ -22,9 +22,8 @@ const DEPTH_GUIDANCE = {
     guidance: 'Use balanced technical depth and practical examples. Add ASCII architecture or data-structure diagrams where useful, and Markdown time/space complexity tables for algorithms or DSA.',
   },
   advanced: {
-    slides: '4 to 5',
-    words: '110 to 150',
-    guidance: 'Be rigorous but concise. Focus on the core architecture, underlying mechanisms, consequential edge cases, and production trade-offs. Include a short annotated code or pseudocode example when useful and a compact complexity or operation-cost comparison when relevant. Avoid repetition and low-signal detail.',
+    slides: 'exactly 4',
+    guidance: 'Be technically rigorous and comprehensive. Explain core mechanisms, invariants, edge cases, complete runnable implementations, execution traces, asymptotic complexity, memory and cache behavior, and production trade-offs. Keep prose concise and scannable without omitting implementation details.',
   },
 };
 const SLIDE_CONTENT_FIELDS = ['content', 'answer', 'text', 'code', 'explanation'];
@@ -87,11 +86,17 @@ Return only a valid JSON object with this shape:
   "followUps": ["...", "...", "..."]
 }
 
-Create ${depthGuidance.slides} focused sections, about ${depthGuidance.words} words per section. For advanced answers, use 4 to 5 concise, high-signal sections and prioritize a complete valid JSON object over elaboration. Each section must have a title and markdown-friendly content. Start every section with one crisp sentence stating its core takeaway, followed by 3 to 4 concise bullet points. Format bullets as "• **Key Concept:** explanation" and keep each bullet to one technical point, such as an invariant, edge case, complexity detail, or production trade-off. Never write dense walls of text or long multi-sentence paragraphs. For algorithms, data structures, and system architecture, include a clean ASCII trace or step-by-step walkthrough in a fenced code block so state changes are easy to follow. Include exactly three short, high-value follow-up questions tailored to this topic. Keep code examples focused, and when including code add an 'Output:' section with the expected result. Content may include markdown code fences.
+Create ${depthGuidance.slides} sections with exactly these titles and purposes:
+1. "Core Concept & Intuition" — open with one crisp takeaway sentence, then give 4 to 5 detailed, concise bullets covering invariants, mechanics, and edge cases. Format every bullet with a bold lead-in, such as "• **Invariant:** ...".
+2. "Complete Implementation" — provide full, clean, runnable code for the concept, including necessary helper functions, brief useful comments, and multiple test cases for normal and edge-case inputs with expected outputs. Do not substitute pseudocode when a real implementation is possible.
+3. "Step-by-Step Execution Trace" — show a concrete example and exact variable or state transitions as a clean ASCII walkthrough inside a fenced code block.
+4. "Complexity & Production Trade-offs" — explain time and space Big-O, memory/cache behavior, and practical engineering trade-offs with concise bold-led bullets.
+
+Keep all four sections technically deep but easy to scan. Use one- or two-sentence paragraphs at most; never write dense walls of text or long multi-sentence paragraphs. For algorithms, data structures, and system architecture, make the execution trace show the changing state at each step. Prioritize a complete valid JSON object over extra prose. Include exactly three short, high-value follow-up questions tailored to this topic. When code runs tests, include their expected outputs.
 
 Depth: ${normalizedDepth}`;
 
-  const systemInstruction = `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, if the question is general or non-programming, provide a useful structured answer instead of forcing code. Never return empty code blocks or blank slide content. Never write dense walls of text or long multi-sentence paragraphs. Format every section with one crisp core-takeaway sentence first, followed by 3 to 4 concise bullets in the form "• **Key Concept:** explanation"; each bullet must cover one technical point such as an invariant, edge case, complexity, or production trade-off. For algorithms, data structures, and system architecture, include a clean ASCII trace or step-by-step walkthrough in a fenced code block. Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Each slide must contain exactly "title" and "content"; followUps must contain exactly three short strings. Do not add prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`;
+  const systemInstruction = `You are Clario, a friendly AI tutor. Follow this depth guidance: ${depthGuidance.guidance} In Code mode, answer the programming question directly; for other questions, use a small runnable example that illustrates the central mechanism. Never return empty code blocks or blank slide content. Never write dense walls of text or long multi-sentence paragraphs. Return exactly four slides titled "Core Concept & Intuition", "Complete Implementation", "Step-by-Step Execution Trace", and "Complexity & Production Trade-offs", in that order. The first slide must start with one crisp takeaway sentence and then contain 4 to 5 detailed, concise bullets about invariants, mechanics, and edge cases, each with a bold lead-in. The implementation slide must contain complete, clean, runnable code with helper functions, brief comments, multiple normal and edge-case tests, and their expected outputs; do not replace real code with pseudocode when implementation is possible. The trace slide must show a concrete example with exact variable or state transitions in a fenced ASCII walkthrough. The final slide must cover time and space Big-O, memory/cache behavior, and production trade-offs in concise bold-led bullets. Keep all prose concise and scannable while preserving technical depth. Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Each slide must contain exactly "title" and "content"; followUps must contain exactly three short strings. Do not add prose outside the JSON. Format math with clean Unicode notation (for example, C, Obj(C), ∈, and →) or inline backticks. Never use raw LaTeX math delimiters.`;
 
   async function generateWithPreset(presetKey) {
     const preset = MODEL_PRESETS[presetKey];
@@ -105,7 +110,7 @@ Depth: ${normalizedDepth}`;
           systemInstruction,
           responseMimeType: 'application/json',
           temperature: 0.45,
-          maxOutputTokens: 6000,
+          maxOutputTokens: 8192,
         },
       });
       rawContent = response.text?.trim() || '';
@@ -120,7 +125,7 @@ Depth: ${normalizedDepth}`;
         ],
         model: preset.model,
         temperature: presetKey === 'groq-reasoning' ? 0.4 : 0.45,
-        max_tokens: 6000,
+        max_tokens: 8192,
         ...(presetKey === 'groq-reasoning'
           ? { response_format: { type: 'json_object' } }
           : {}),

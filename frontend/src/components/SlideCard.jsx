@@ -81,8 +81,8 @@ export default function SlideCard({
       <div className="glass-card mx-auto w-full max-w-2xl overflow-hidden border border-zinc-200 bg-white">
         <div className="h-1.5 w-full bg-zinc-200" />
 
-        <div className="p-6 md:p-10">
-          <div className="mb-6 flex items-center justify-between">
+        <div className="space-y-4 p-4 sm:p-6">
+          <div className="flex items-center justify-between">
             <span className="slide-badge">
               SLIDE {index + 1} / {total}
             </span>
@@ -91,15 +91,15 @@ export default function SlideCard({
             </span>
           </div>
 
-          <h2 className="mb-5 text-2xl font-extrabold leading-tight text-zinc-900 md:text-3xl">
+          <h2 className="text-2xl font-extrabold leading-tight text-zinc-900 md:text-3xl">
             {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
           </h2>
 
-          <div className="mb-6 h-px w-16 rounded-full bg-zinc-200" />
+          <div className="h-px w-16 rounded-full bg-zinc-200" />
 
           <div className="text-zinc-700">{renderSlideContent(slide?.content)}</div>
 
-          <div className="mt-8 flex gap-1.5">
+          <div className="flex gap-1.5">
             {Array.from({ length: total }).map((_, i) => (
               <div key={i} className={`progress-dot ${i === index ? 'active' : ''}`} />
             ))}

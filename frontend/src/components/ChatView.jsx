@@ -96,11 +96,11 @@ export default function ChatView({
 }) {
   return (
     <div className="relative z-10 flex min-h-screen flex-col items-center px-4 pb-12 pt-28">
-      <div className="glass-card w-full max-w-3xl animate-slide-up p-5 sm:p-8">
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-zinc-500">Your answer</p>
-            <h1 className="text-2xl font-bold leading-tight text-zinc-900 sm:text-3xl">A clearer way forward</h1>
+      <div className="glass-card w-full max-w-3xl animate-slide-up space-y-4 p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-4 rounded-xl bg-zinc-50 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-zinc-500">Your question</p>
+            <p className="break-words text-sm leading-relaxed text-zinc-900 sm:text-base">{question}</p>
           </div>
           <button
             onClick={onRestart}
@@ -110,12 +110,7 @@ export default function ChatView({
           </button>
         </div>
 
-        <div className="mb-6 rounded-xl bg-zinc-50 p-4 text-zinc-900 sm:p-5">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-zinc-500">Your question</p>
-          <p className="text-base leading-relaxed">{question}</p>
-        </div>
-
-        <div className="answer-sections">
+        <div className="answer-sections space-y-4">
           <div className="answer-meta">
             <p className="clario-badge">Clario</p>
             {getModelLabel(usedModel) && (
@@ -125,14 +120,16 @@ export default function ChatView({
               <span className="answer-telemetry">{responseTimeMs} ms</span>
             )}
           </div>
-          {slides.map((slide, index) => (
-            <section key={`${slide?.title || 'Answer'}-${index}`} className="answer-section">
-              <h2 className="mb-4 text-xl font-semibold text-zinc-900">
-                {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
-              </h2>
-              <div>{renderChatContent(slide?.content)}</div>
-            </section>
-          ))}
+          <div className="space-y-4">
+            {slides.map((slide, index) => (
+              <section key={`${slide?.title || 'Answer'}-${index}`} className="answer-section">
+                <h2 className="mb-3 text-xl font-semibold text-zinc-900">
+                  {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
+                </h2>
+                <div>{renderChatContent(slide?.content)}</div>
+              </section>
+            ))}
+          </div>
         </div>
         <FollowUpChips followUps={followUps} onSelect={onFollowUp} />
       </div>

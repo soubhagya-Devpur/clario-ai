@@ -72,9 +72,11 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
   assert.equal(groqModel, 'openai/gpt-oss-20b');
   assert.match(groqRequests[0].messages[1].content, /Depth: advanced/);
   assert.match(groqRequests[0].messages[0].content, /Never write dense walls of text/);
-  assert.match(groqRequests[0].messages[0].content, /3 to 4 concise bullets/);
-  assert.match(groqRequests[0].messages[1].content, /• \*\*Key Concept:\*\*/);
-  assert.equal(groqRequests[0].max_tokens, 6000);
+  assert.match(groqRequests[0].messages[0].content, /exactly four slides/);
+  assert.match(groqRequests[0].messages[0].content, /Complete Implementation/);
+  assert.match(groqRequests[0].messages[0].content, /multiple normal and edge-case tests/);
+  assert.match(groqRequests[0].messages[1].content, /• \*\*Invariant:\*\*/);
+  assert.equal(groqRequests[0].max_tokens, 8192);
   assert.equal(parsed.usedModel, 'groq-fast');
   assert.equal(parsed.slides.length, 4);
   assert.ok(parsed.slides.every((slide) => slide.content !== 'A detailed answer was not available for this section.'));
@@ -137,7 +139,7 @@ test('uses the reasoning Groq preset and reports the model that answered', async
   assert.match(groqRequests[0].messages[0].content, /"slides"/);
   assert.match(groqRequests[0].messages[0].content, /"followUps"/);
   assert.equal(groqRequests[0].temperature, 0.4);
-  assert.equal(groqRequests[0].max_tokens, 6000);
+  assert.equal(groqRequests[0].max_tokens, 8192);
   assert.equal(parsed.slides.length, 4);
   assert.ok(parsed.slides.every((slide) => slide.content !== 'A detailed answer was not available for this section.'));
   assert.equal(parsed.usedModel, 'groq-reasoning');
@@ -159,7 +161,7 @@ test('formats Gemini output as JSON and returns the shared structured response',
 
   assert.equal(geminiRequest.model, 'gemini-2.5-flash');
   assert.equal(geminiRequest.config.responseMimeType, 'application/json');
-  assert.equal(geminiRequest.config.maxOutputTokens, 6000);
+  assert.equal(geminiRequest.config.maxOutputTokens, 8192);
   assert.equal(parsed.slides[0].content, 'A structured answer.');
   assert.equal(parsed.slides.length, 4);
   assert.ok(parsed.slides.every((slide) => slide.content !== 'A detailed answer was not available for this section.'));
