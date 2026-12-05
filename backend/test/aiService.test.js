@@ -53,6 +53,14 @@ require.cache[geminiModulePath] = {
 process.env.GROQ_API_KEY = 'parser-regression-test-key';
 process.env.GEMINI_API_KEY = 'parser-regression-test-key';
 const { getExplanationSlides } = require('../services/aiService');
+const statsServicePath = require.resolve('../services/statsService');
+require.cache[statsServicePath] = {
+  id: statsServicePath,
+  filename: statsServicePath,
+  loaded: true,
+  exports: { incrementStats: async () => {} },
+};
+const { generateExplanation } = require('../controllers/explainController');
 
 test('preserves slide content and follow-ups from a top-level Groq JSON object', async () => {
   groqRequests = [];
@@ -102,10 +110,63 @@ test('Code mode requests a compact code-first response', async () => {
   assert.match(systemPrompt, /Return one section by default, with no more than two sections/);
   assert.match(systemPrompt, /immediately followed by a fenced code block/);
   assert.match(systemPrompt, /Example usage/);
-  assert.match(systemPrompt, /Do not add verbose tracing/);
+  assert.match(systemPrompt, /Do not include verbose tracing/);
   assert.doesNotMatch(systemPrompt, /exactly four sections/);
   assert.equal(parsed.slides.length, 1);
-  assert.deepEqual(parsed.followUps, []);
+  assert.deepEqual(parsed.followUps, [
+    'Can you give an example of binary search?',
+    'What edge cases matter for binary search?',
+    'Where is binary search useful?',
+  ]);
+});
+
+test('generates topic-relevant follow-ups when the model omits or returns an empty list', async () => {
+  const expectedFollowUps = [
+    'Can you give an example of binary search?',
+    'What edge cases matter for binary search?',
+    'Where is binary search useful?',
+  ];
+
+  for (const response of [
+    { slides: [{ title: 'Answer', content: 'A concise answer.' }], followUps: [] },
+    { slides: [{ title: 'Answer', content: 'A concise answer.' }] },
+  ]) {
+    groqResponse = JSON.stringify(response);
+    const parsed = await getExplanationSlides('How does binary search work?');
+    assert.deepEqual(parsed.followUps, expectedFollowUps);
+  }
+});
+
+test('includes normalized follow-ups in the explanation API response', async () => {
+  groqResponse = JSON.stringify({
+    slides: [{ title: 'Answer', content: 'Binary search halves the search range.' }],
+    followUps: [],
+  });
+  const response = {
+    statusCode: 0,
+    body: null,
+    status(statusCode) {
+      this.statusCode = statusCode;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+
+  await generateExplanation({
+    body: { question: 'binary search' },
+    headers: {},
+  }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body.followUps, [
+    'Can you give an example of binary search?',
+    'What edge cases matter for binary search?',
+    'Where is binary search useful?',
+  ]);
+  assert.equal(response.body.usedModel, 'groq-fast');
 });
 
 test('direct coding intent uses the compact code prompt in Explain mode', async () => {

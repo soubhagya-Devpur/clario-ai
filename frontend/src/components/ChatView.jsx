@@ -114,13 +114,16 @@ export default function ChatView({
         </div>
 
         {followUps.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2" aria-label="Suggested follow-up questions">
+          <div
+            className="mt-4 flex flex-wrap gap-2 border-t border-neutral-100 pt-3"
+            aria-label="Suggested follow-up questions"
+          >
             {followUps.map((followUp, index) => (
               <button
                 key={`${followUp}-${index}`}
                 type="button"
                 onClick={() => onSelectFollowUp(followUp)}
-                className="max-w-full break-words rounded-full border border-neutral-200 px-3 py-1.5 text-left text-xs font-medium transition hover:bg-neutral-100"
+                className="max-w-full break-words rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-left text-xs font-medium text-neutral-700 transition hover:bg-neutral-100"
               >
                 {followUp}
               </button>

@@ -96,7 +96,7 @@ async function getExplanationSlides(question, mode = 'explain', _depth = 'advanc
       : 'The user requested a technical/CS conceptual explanation. Answer clearly and directly in structured slide form.';
 
     const responseInstructions = isCodeResponse
-    ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). When writing Python, use ONLY the Python standard library so it runs cleanly in browser Pyodide without third-party packages. Keep the code copy-pasteable and runnable with the Run button; print or log only the final example result when useful. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
+    ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). When writing Python, use ONLY the Python standard library so it runs cleanly in browser Pyodide without third-party packages. Keep the code copy-pasteable and runnable with the Run button. Do not include verbose tracing, per-iteration print/log calls, or test-output noise; print or log only the final example result when useful. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
     : isGeneralResponse
       ? `Return a SINGLE item in the "slides" array (do NOT split into multiple slides) with "title": "" (empty string) and "content" formatted like a crisp, helpful AI assistant answer:
 - Start with ONE direct, natural opening sentence (e.g., "Here are 5 practical AI project ideas ranging from beginner ML to modern RAG and agent systems:").
@@ -165,7 +165,7 @@ Depth: ${normalizedDepth}`;
       rawContent = completion.choices[0]?.message?.content?.trim() || '';
     }
 
-    return { ...parseExplanationResponse(rawContent), usedModel: presetKey };
+    return { ...parseExplanationResponse(rawContent, question), usedModel: presetKey };
   }
 
   if (selectedModel === 'gemini-flash') {
@@ -366,7 +366,28 @@ function normalizeFollowUps(followUps) {
     : [];
 }
 
-function normalizeExplanationResponse(value) {
+function getFollowUpTopic(question) {
+  const topic = String(question || '')
+    .trim()
+    .replace(/[?!.\s]+$/g, '')
+    .replace(/^(?:please\s+)?(?:can you|could you|would you)\s+/i, '')
+    .replace(/^(?:please\s+)?(?:explain|describe|define|write|implement|create|code|program\s+for|build|generate|what\s+is|what\s+are|how\s+does|how\s+do|why\s+does|why\s+do|tell\s+me\s+about)\s+/i, '')
+    .replace(/\s+work$/i, '')
+    .trim();
+
+  return (topic || 'this topic').slice(0, 80).trim();
+}
+
+function createFallbackFollowUps(question) {
+  const topic = getFollowUpTopic(question).slice(0, 60).trim();
+  return [
+    `Can you give an example of ${topic}?`,
+    `What edge cases matter for ${topic}?`,
+    `Where is ${topic} useful?`,
+  ];
+}
+
+function normalizeExplanationResponse(value, question) {
   let slides;
   let followUps;
 
@@ -382,9 +403,12 @@ function normalizeExplanationResponse(value) {
 
   if (!isSlideArray(slides)) return null;
 
+  const normalizedFollowUps = normalizeFollowUps(followUps);
   return {
     slides: slides.length > 0 ? slides.map(normalizeSlide) : [normalizeSlide({})],
-    followUps: normalizeFollowUps(followUps),
+    followUps: normalizedFollowUps.length > 0
+      ? normalizedFollowUps
+      : createFallbackFollowUps(question),
   };
 }
 
@@ -443,11 +467,11 @@ function recoverCompleteSlides(source) {
   return slides;
 }
 
-function parseExplanationResponse(rawContent) {
+function parseExplanationResponse(rawContent, question) {
   const cleanedContent = stripMarkdownCodeFences(rawContent);
 
   try {
-    const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(cleanedContent)));
+    const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(cleanedContent)), question);
     if (parsedResponse) return parsedResponse;
   } catch {
     // Extract the JSON payload below when the model includes surrounding text or truncates output.
@@ -457,7 +481,7 @@ function parseExplanationResponse(rawContent) {
 
   if (jsonObject) {
     try {
-      const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(jsonObject)));
+      const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(jsonObject)), question);
       if (parsedResponse) return parsedResponse;
     } catch {
       // Try recovering complete slides from malformed JSON below.
@@ -468,7 +492,7 @@ function parseExplanationResponse(rawContent) {
 
   if (jsonArray) {
     try {
-      const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(jsonArray)));
+      const parsedResponse = normalizeExplanationResponse(JSON.parse(sanitizeJson(jsonArray)), question);
       if (parsedResponse) return parsedResponse;
     } catch {
       // Try recovering individual slides from malformed JSON below.
@@ -479,7 +503,7 @@ function parseExplanationResponse(rawContent) {
   if (recoveredSlides.length > 0) {
     return {
       slides: recoveredSlides.map(normalizeSlide),
-      followUps: [],
+      followUps: createFallbackFollowUps(question),
     };
   }
 
@@ -489,7 +513,7 @@ function parseExplanationResponse(rawContent) {
 
   return {
     slides: [{ title: 'Answer', content: cleanedContent || EMPTY_SLIDE_FALLBACK }],
-    followUps: [],
+    followUps: createFallbackFollowUps(question),
   };
 }
 

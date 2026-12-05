@@ -78,10 +78,10 @@ async function generateExplanation(req, res) {
 
   try {
     const startedAt = Date.now();
-    const aiResponse = await getExplanationSlides(question.trim(), normalizedMode, normalizedDepth, model);
-    const slides = Array.isArray(aiResponse) ? aiResponse : aiResponse?.slides;
-    const followUps = Array.isArray(aiResponse?.followUps)
-      ? aiResponse.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
+    const result = await getExplanationSlides(question.trim(), normalizedMode, normalizedDepth, model);
+    const slides = Array.isArray(result) ? result : result?.slides;
+    const followUps = Array.isArray(result?.followUps)
+      ? result.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
       : [];
     if (!Array.isArray(slides) || slides.length === 0) {
       throw new Error('AI response did not contain a valid slides array.');
@@ -107,10 +107,10 @@ async function generateExplanation(req, res) {
     return res.status(200).json({
       question: question.trim(),
       slides,
-      followUps,
+      followUps: Array.isArray(result?.followUps) ? followUps : [],
       mode: normalizedMode,
       depth: normalizedDepth,
-      usedModel: aiResponse.usedModel || 'groq-fast',
+      usedModel: result?.usedModel || 'groq-fast',
       responseTimeMs,
       ...(demoSessionId ? { demoRemaining } : {}),
     });
