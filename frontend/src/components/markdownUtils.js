@@ -4,6 +4,10 @@ export function getSlideContentOrFallback(content) {
   return typeof content === 'string' && content.trim() ? content : EMPTY_SLIDE_CONTENT;
 }
 
+export function normalizeBulletMarkers(content) {
+  return content.replace(/^([ \t]*)•(?=\s)/gm, '$1-');
+}
+
 export function extractCodeBlock(block) {
   const languageMatch = block.match(/^```([a-zA-Z0-9_-]*)\n?/);
   const language = languageMatch?.[1] || 'code';

@@ -2,16 +2,21 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
 import FollowUpChips from './FollowUpChips';
-import { extractCodeBlock, getSlideContentOrFallback, splitOutputFromCode } from './markdownUtils';
+import {
+  extractCodeBlock,
+  getSlideContentOrFallback,
+  normalizeBulletMarkers,
+  splitOutputFromCode,
+} from './markdownUtils';
 
 const markdownComponents = {
   p: ({ children }) => (
     <p className="mb-4 whitespace-pre-wrap text-base leading-relaxed text-zinc-700">{children}</p>
   ),
   strong: ({ children }) => <strong className="font-semibold text-zinc-900">{children}</strong>,
-  ul: ({ children }) => <ul className="markdown-list mb-4 ml-6 list-disc space-y-1 text-zinc-700">{children}</ul>,
-  ol: ({ children }) => <ol className="markdown-list mb-4 ml-6 list-decimal space-y-1 text-zinc-700">{children}</ol>,
-  li: ({ children }) => <li className="pl-1">{children}</li>,
+  ul: ({ children }) => <ul className="markdown-list mb-4 ml-6 list-disc space-y-2.5 leading-relaxed text-zinc-700">{children}</ul>,
+  ol: ({ children }) => <ol className="markdown-list mb-4 ml-6 list-decimal space-y-2.5 leading-relaxed text-zinc-700">{children}</ol>,
+  li: ({ children }) => <li className="pl-1 leading-relaxed">{children}</li>,
   table: ({ children }) => (
     <div className="markdown-table-scroll">
       <table className="markdown-table">{children}</table>
@@ -41,7 +46,7 @@ function renderTextParagraph(text, key) {
 
   return (
     <ReactMarkdown key={key} components={markdownComponents} remarkPlugins={[remarkGfm]}>
-      {text}
+      {normalizeBulletMarkers(text)}
     </ReactMarkdown>
   );
 }

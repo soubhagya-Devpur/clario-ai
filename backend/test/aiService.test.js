@@ -71,6 +71,9 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
 
   assert.equal(groqModel, 'openai/gpt-oss-20b');
   assert.match(groqRequests[0].messages[1].content, /Depth: advanced/);
+  assert.match(groqRequests[0].messages[0].content, /Never write dense walls of text/);
+  assert.match(groqRequests[0].messages[0].content, /3 to 4 concise bullets/);
+  assert.match(groqRequests[0].messages[1].content, /• \*\*Key Concept:\*\*/);
   assert.equal(groqRequests[0].max_tokens, 6000);
   assert.equal(parsed.usedModel, 'groq-fast');
   assert.equal(parsed.slides.length, 4);
