@@ -19,7 +19,10 @@ export function getSlideContentOrFallback(content) {
 }
 
 export function normalizeMarkdownContent(content) {
-  const normalizedLineBreaks = content.replace(/\\n/g, '\n').replace(/\r\n?/g, '\n');
+  const normalizedLineBreaks = content
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"')
+    .replace(/\r\n?/g, '\n');
   const parts = normalizedLineBreaks.split(/(```[\s\S]*?```)/g);
 
   return parts.map((part, index) => {
