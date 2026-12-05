@@ -95,10 +95,14 @@ async function getExplanationSlides(question, mode = 'explain', _depth = 'advanc
       ? 'The user asked an open-ended, brainstorming, or non-coding question. Answer directly with structured, practical bullet sections—do NOT force code blocks or Big-O complexity sections.'
       : 'The user requested a technical/CS conceptual explanation. Answer clearly and directly in structured slide form.';
 
-  const responseInstructions = isCodeResponse
+    const responseInstructions = isCodeResponse
     ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). When writing Python, use ONLY the Python standard library so it runs cleanly in browser Pyodide without third-party packages. Keep the code copy-pasteable and runnable with the Run button; print or log only the final example result when useful. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
     : isGeneralResponse
-      ? `Return 2 to 3 well-structured sections tailored directly to the user's question (for example, grouping ideas or recommendations logically). Each section must start with one crisp summary sentence followed by 3 to 5 concise, bold-led bullets such as "• **Project Name:** clear description, tech stack, and key value...". Do NOT include code blocks, step-by-step traces, or Big-O complexity sections unless the user explicitly asked for code. Set "followUps" to an empty array.`
+      ? `Return a SINGLE item in the "slides" array (do NOT split into multiple slides) with "title": "" (empty string) and "content" formatted like a crisp, helpful AI assistant answer:
+- Start with ONE direct, natural opening sentence (e.g., "Here are 5 practical AI project ideas ranging from beginner ML to modern RAG and agent systems:").
+- Follow with a clean numbered list (1. **Bold Title:** concise 1-2 sentence explanation) or scannable bullet points.
+- End with ONE short, helpful closing tip or next-step suggestion.
+- Do NOT include code blocks, step-by-step traces, or Big-O complexity sections unless explicitly requested. Set "followUps" to an empty array.`
       : `Return exactly four sections with these titles and purposes:
 1. "Core Concept" — one crisp takeaway sentence followed by 3 to 4 concise, bold-led bullets such as "• **Invariant:** ...".
 2. "Clean Code + Example" — complete, readable, runnable code using ONLY the Python standard library (no third-party packages like torch, numpy, or transformers) with brief comments and a clean example-usage block at the bottom. Keep the code free of verbose tracing or per-iteration print/log calls; show the walkthrough separately in the next section.
@@ -108,7 +112,7 @@ Keep all sections technically deep but easy to scan; never write dense walls of 
 
   const followUpsExample = '[]';
 
-    const prompt = `${modeInstructions}
+  const prompt = `${modeInstructions}
 
 User question: ${normalizedQuestion}
 
