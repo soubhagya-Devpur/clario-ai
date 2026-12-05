@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * InputBox - Prompt studio for asking a question.
- * @param {function} onGenerate - Called with (question, mode, depth, model) when submitted.
+ * @param {function} onGenerate - Called with (question, mode, model) when submitted.
  * @param {boolean} loading - Whether a request is in progress.
  * @param {string|null} error - Error message to display.
  */
@@ -12,8 +12,6 @@ export default function InputBox({
   error,
   mode,
   onModeChange,
-  depth,
-  onDepthChange,
   model,
   onModelChange,
 }) {
@@ -38,7 +36,7 @@ export default function InputBox({
     event?.preventDefault();
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion || loading) return;
-    onGenerate(trimmedQuestion, mode, depth, model);
+    onGenerate(trimmedQuestion, mode, model);
   };
 
   const handleKeyDown = (event) => {
@@ -96,21 +94,6 @@ export default function InputBox({
                 >
                   Code
                 </button>
-              </div>
-
-              <div className="command-selector-group" role="group" aria-label="Explanation depth">
-                {['beginner', 'intermediate', 'advanced'].map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => onDepthChange(option)}
-                    aria-pressed={depth === option}
-                    className={`command-selector ${depth === option ? 'is-active' : ''}`}
-                    disabled={loading}
-                  >
-                    {option.charAt(0).toUpperCase() + option.slice(1)}
-                  </button>
-                ))}
               </div>
 
               <label className="sr-only" htmlFor="model-selector">Answer model</label>

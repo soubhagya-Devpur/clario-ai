@@ -12,15 +12,13 @@ const DEMO_LIMIT_MESSAGE = "You've reached the 3-question Instant Demo limit. Cr
 
 /**
  * POST /api/explain or /api/ask
- * Body: { question: string, mode?: string, depth?: string, model?: string }
+ * Body: { question: string, mode?: string, model?: string }
  * Response: { slides: Array<{title, content}>, followUps: string[], usedModel: string }
  */
 async function generateExplanation(req, res) {
-  const { question, userId, mode, depth, model } = req.body;
+  const { question, userId, mode, model } = req.body;
   const normalizedMode = mode === 'code' ? 'code' : 'explain';
-  const normalizedDepth = ['beginner', 'intermediate', 'advanced'].includes(depth)
-    ? depth
-    : 'intermediate';
+  const normalizedDepth = 'advanced';
 
   // Validate input
   if (!question || typeof question !== 'string' || question.trim().length === 0) {
@@ -132,29 +130,16 @@ async function generateExplanation(req, res) {
     console.error('Full error:', JSON.stringify(err, Object.getOwnPropertyNames(err), 2));
     console.error('======================');
 
-    const msg = (err.message || '').toLowerCase();
+    const errorMessage = err.error?.error?.message || err.message || 'AI provider request failed.';
 
-    // Invalid / missing API key
-    if (
-      err.status === 400 ||
-      err.status === 401 ||
-      err.status === 403 ||
-      msg.includes('api key') ||
-      msg.includes('api_key') ||
-      msg.includes('invalid') ||
-      msg.includes('not valid') ||
-      msg.includes('permission')
-    ) {
+    if (err.status === 401) {
       return res.status(500).json({ error: 'Invalid Groq API key. Please check your .env file.' });
     }
-    if (err.status === 429 || msg.includes('quota') || msg.includes('rate')) {
-      return res.status(429).json({ error: 'Rate limit exceeded. Please try again in a moment.' });
-    }
-    if (err instanceof SyntaxError) {
-      return res.status(500).json({ error: 'Failed to parse AI response. Please try again.' });
+    if (err.status === 429) {
+      return res.status(429).json({ error: errorMessage });
     }
 
-    return res.status(500).json({ error: 'Failed to generate explanation. Please try again.' });
+    return res.status(500).json({ error: errorMessage });
   }
 }
 

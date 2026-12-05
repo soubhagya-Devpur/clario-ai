@@ -50,10 +50,6 @@ function getGeminiClient() {
   return gemini;
 }
 
-function normalizeDepth(depth) {
-  return Object.prototype.hasOwnProperty.call(DEPTH_GUIDANCE, depth) ? depth : 'intermediate';
-}
-
 function capitalizeQuestion(question) {
   const trimmedQuestion = typeof question === 'string' ? question.trim() : '';
   const characters = Array.from(trimmedQuestion);
@@ -71,9 +67,9 @@ function capitalizeQuestion(question) {
  * @param {string} question - The user's question/doubt.
  * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[], usedModel: string}>}
  */
-async function getExplanationSlides(question, mode = 'explain', depth = 'intermediate', model = 'groq-fast') {
+async function getExplanationSlides(question, mode = 'explain', _depth = 'advanced', model = 'groq-fast') {
   const normalizedQuestion = capitalizeQuestion(question);
-  const normalizedDepth = normalizeDepth(depth);
+  const normalizedDepth = 'advanced';
   const selectedModel = Object.prototype.hasOwnProperty.call(MODEL_PRESETS, model) ? model : 'groq-fast';
   const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
   const modeInstructions = mode === 'code'
@@ -125,6 +121,9 @@ Depth: ${normalizedDepth}`;
         model: preset.model,
         temperature: 0.45,
         max_tokens: 4096,
+        ...(presetKey === 'groq-reasoning'
+          ? { response_format: { type: 'json_object' } }
+          : {}),
       });
       rawContent = completion.choices[0]?.message?.content?.trim() || '';
     }
@@ -136,7 +135,23 @@ Depth: ${normalizedDepth}`;
     try {
       return await generateWithPreset(selectedModel);
     } catch (geminiError) {
-      console.error('Gemini model failed; falling back to groq-fast:', geminiError.message);
+      console.error(
+        'Gemini model failed; falling back to groq-fast:',
+        geminiError.error?.error?.message || geminiError.message,
+      );
+      return generateWithPreset('groq-fast');
+    }
+  }
+
+  if (selectedModel === 'groq-reasoning') {
+    try {
+      return await generateWithPreset(selectedModel);
+    } catch (reasoningError) {
+      if (reasoningError.status === 401) throw reasoningError;
+      console.error(
+        'Groq reasoning model failed; falling back to groq-fast:',
+        reasoningError.error?.error?.message || reasoningError.message,
+      );
       return generateWithPreset('groq-fast');
     }
   }
@@ -146,8 +161,10 @@ Depth: ${normalizedDepth}`;
 
 function stripMarkdownCodeFences(rawContent) {
   const content = String(rawContent || '').trim();
-  const fencedContent = content.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return (fencedContent ? fencedContent[1] : content).trim();
+  return content
+    .replace(/^```(?:json)?[ \t]*(?:\r?\n)?/i, '')
+    .replace(/(?:\r?\n)?[ \t]*```$/, '')
+    .trim();
 }
 
 function findQuotedStringEnd(source, startIndex) {

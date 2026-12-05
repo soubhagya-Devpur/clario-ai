@@ -26,10 +26,6 @@ function getStoredUser() {
   }
 }
 
-function normalizeDepth(depth) {
-  return ['beginner', 'intermediate', 'advanced'].includes(depth) ? depth : 'intermediate';
-}
-
 function getStoredModel() {
   const storedModel = localStorage.getItem('clario_model');
   return ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(storedModel)
@@ -67,7 +63,6 @@ function ExplainerApp() {
   const [error, setError] = useState(null);
   const [questionTitle, setQuestionTitle] = useState(historyItem?.question || '');
   const [mode, setMode] = useState(historyItem?.mode === 'code' ? 'code' : 'explain');
-  const [depth, setDepth] = useState(() => normalizeDepth(historyItem?.depth));
   const [model, setModel] = useState(getStoredModel);
   const [usedModel, setUsedModel] = useState(historyItem?.usedModel || null);
   const [responseTimeMs, setResponseTimeMs] = useState(null);
@@ -196,27 +191,24 @@ function ExplainerApp() {
   };
 
   // Handle question generation
-  const handleGenerate = async (question, selectedMode, selectedDepth = depth, selectedModel = model) => {
+  const handleGenerate = async (question, selectedMode, selectedModel = model) => {
     if (isDemoUser && demoRemaining <= 0) return;
     const requestId = generationRequestId.current + 1;
     generationRequestId.current = requestId;
-    const normalizedDepth = normalizeDepth(selectedDepth);
     setError(null);
     setMode(selectedMode);
-    setDepth(normalizedDepth);
     setQuestionTitle(question);
     setLoading(true);
     setView('loading');
 
     try {
-      const data = await explainQuestion(question, userId, selectedMode, normalizedDepth, selectedModel);
+      const data = await explainQuestion(question, userId, selectedMode, selectedModel);
       if (isDemoUser && Number.isInteger(data.demoRemaining)) {
         updateDemoRemaining(data.demoRemaining);
       }
       if (requestId === generationRequestId.current) {
         setQuestionTitle(data.question || question);
         setMode(data.mode === 'code' ? 'code' : 'explain');
-        setDepth(normalizeDepth(data.depth));
         setUsedModel(data.usedModel);
         setResponseTimeMs(data.responseTimeMs ?? null);
         setSlides(data.slides);
@@ -286,7 +278,6 @@ function ExplainerApp() {
     setFollowUps(normalizeFollowUps(item.followUps));
     setQuestionTitle(item.question || '');
     setMode(item.mode === 'code' ? 'code' : 'explain');
-    setDepth(normalizeDepth(item.depth));
     setUsedModel(item.usedModel || null);
     setResponseTimeMs(null);
     setCurrentSlide(0);
@@ -364,8 +355,6 @@ function ExplainerApp() {
               error={error}
               mode={mode}
               onModeChange={setMode}
-              depth={depth}
-              onDepthChange={setDepth}
               model={model}
               onModelChange={handleModelChange}
             />
@@ -394,7 +383,7 @@ function ExplainerApp() {
               followUps={followUps}
               usedModel={usedModel}
               responseTimeMs={responseTimeMs}
-              onFollowUp={(followUp) => handleGenerate(followUp, mode, depth, model)}
+              onFollowUp={(followUp) => handleGenerate(followUp, mode, model)}
               onRestart={handleRestart}
             />
           )}
@@ -430,7 +419,7 @@ function ExplainerApp() {
                   total={slides.length}
                   direction={direction}
                   followUps={followUps}
-                  onFollowUp={(followUp) => handleGenerate(followUp, mode, depth, model)}
+                  onFollowUp={(followUp) => handleGenerate(followUp, mode, model)}
                 />
               </div>
 

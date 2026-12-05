@@ -45,19 +45,18 @@ export async function loginDemo() {
  * Send a question to the backend and receive slide data.
  * @param {string} question
  * @param {string} [userId] - Optional user ID for saving history
- * @param {string} [depth='intermediate']
  * @param {string} [model='groq-fast']
  * @returns {Promise<{question: string, slides: Array<{title: string, content: string}>, followUps: string[], mode: string, depth: string, usedModel: string, responseTimeMs?: number, demoRemaining?: number}>}
  */
-export async function explainQuestion(question, userId, mode = 'explain', depth = 'intermediate', model = 'groq-fast') {
-  const response = await api.post('/ask', { question, userId, mode, depth, model });
+export async function explainQuestion(question, userId, mode = 'explain', model = 'groq-fast') {
+  const response = await api.post('/ask', { question, userId, mode, depth: 'advanced', model });
   if (Array.isArray(response.data)) {
     return {
       question,
       slides: response.data,
       followUps: [],
       mode,
-      depth,
+      depth: 'advanced',
       usedModel: 'groq-fast',
     };
   }
@@ -71,7 +70,7 @@ export async function explainQuestion(question, userId, mode = 'explain', depth 
       ? response.data.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
       : [],
     mode: response.data.mode === 'code' ? 'code' : mode,
-    depth: ['beginner', 'intermediate', 'advanced'].includes(response.data.depth) ? response.data.depth : depth,
+    depth: 'advanced',
     usedModel: ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(response.data.usedModel)
       ? response.data.usedModel
       : 'groq-fast',
