@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const fs = require('fs');
 const path = require('path');
 const { getDataDirectory } = require('../services/dataDirectory');
+const { reserveDemoQuestion, releaseDemoQuestion } = require('../services/demoUsageService');
 
 const DATA_DIR = getDataDirectory();
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
@@ -24,48 +25,6 @@ const normalizeHistoryItem = (item) => {
     depth: VALID_DEPTHS.has(historyItem.depth) ? historyItem.depth : 'intermediate',
   };
 };
-
-const DEMO_HISTORY_ITEMS = [
-  {
-    question: 'How do distributed systems reach consensus?',
-    slides: [
-      {
-        title: 'Agreement across nodes',
-        content: 'Consensus lets independent computers agree on one value, even when messages are delayed or a node goes offline.',
-      },
-      {
-        title: 'From proposal to decision',
-        content: 'Nodes exchange proposals and votes. Once a quorum agrees, the value is committed and shared by the system.',
-      },
-    ],
-  },
-  {
-    question: 'Why do databases use indexes?',
-    slides: [
-      {
-        title: 'A faster way to find data',
-        content: 'An index keeps selected values in an ordered structure so the database can locate matching rows without scanning every record.',
-      },
-      {
-        title: 'A space and speed trade-off',
-        content: 'Indexes use extra storage and take time to update, so they work best for fields that are searched or sorted often.',
-      },
-    ],
-  },
-  {
-    question: 'How does a cache stay fresh?',
-    slides: [
-      {
-        title: 'Keep a nearby copy',
-        content: 'A cache stores recently used data close to the application, reducing repeated work and speeding up reads.',
-      },
-      {
-        title: 'Refresh or expire',
-        content: 'A time-to-live, an explicit invalidation, or a version check helps replace stale values with current data.',
-      },
-    ],
-  },
-];
 
 // Helper to initialize local DB
 const initLocalDB = () => {
@@ -89,33 +48,6 @@ const saveLocalHistory = (historyArr) => {
 };
 
 const isMongooseConnected = () => mongoose.connection.readyState === 1;
-
-const ensureDemoHistory = async (userId) => {
-  if (isMongooseConnected()) {
-    const existing = await History.exists({ userId });
-    if (!existing) {
-      await History.insertMany(
-        DEMO_HISTORY_ITEMS.map((item) => ({ ...item, userId })),
-      );
-    }
-    return;
-  }
-
-  const historyArr = getLocalHistory();
-  if (historyArr.some((item) => String(item.userId) === String(userId))) {
-    return;
-  }
-
-  const createdAt = new Date().toISOString();
-  const timestamp = Date.now();
-  const demoHistory = DEMO_HISTORY_ITEMS.map((item, index) => ({
-    ...item,
-    _id: `demo-${timestamp}-${index + 1}`,
-    userId,
-    createdAt,
-  }));
-  saveLocalHistory([...historyArr, ...demoHistory]);
-};
 
 // Exported helper for explainController to save new history item
 const addHistoryItem = async (
@@ -165,33 +97,39 @@ const getHistory = async (req, res) => {
     const { userId } = req.params;
     let historyUserId = userId;
     const authorization = req.headers.authorization;
-    
-    if (authorization) {
-      const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
-      if (!tokenMatch) {
-        return res.status(401).json({ message: 'Invalid authorization token.' });
-      }
+    if (!authorization) {
+      return res.status(401).json({ message: 'A valid session is required.' });
+    }
 
-      let claims;
-      try {
-        claims = jwt.verify(tokenMatch[1], process.env.JWT_SECRET || 'fallback_secret_key');
-      } catch {
-        return res.status(401).json({ message: 'Invalid authorization token.' });
-      }
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!tokenMatch) {
+      return res.status(401).json({ message: 'Invalid authorization token.' });
+    }
 
-      if (claims.isDemo === true) {
-        if (
-          typeof claims.email !== 'string'
-          || claims.email.toLowerCase() !== DEMO_EMAIL
-          || typeof claims.demoSessionId !== 'string'
-          || !claims.demoSessionId
-        ) {
-          return res.status(401).json({ message: 'Invalid demo session.' });
-        }
-        historyUserId = claims.demoSessionId;
-      } else if (typeof claims.id === 'string' && claims.id) {
-        historyUserId = claims.id;
+    let claims;
+    try {
+      claims = jwt.verify(tokenMatch[1], process.env.JWT_SECRET || 'fallback_secret_key');
+    } catch {
+      return res.status(401).json({ message: 'Invalid authorization token.' });
+    }
+
+    if (claims.isDemo === true) {
+      if (
+        typeof claims.email !== 'string'
+        || claims.email.toLowerCase() !== DEMO_EMAIL
+        || typeof claims.demoSessionId !== 'string'
+        || !claims.demoSessionId
+      ) {
+        return res.status(401).json({ message: 'Invalid demo session.' });
       }
+      historyUserId = claims.demoSessionId;
+    } else if (typeof claims.id === 'string' && claims.id) {
+      if (claims.id !== userId) {
+        return res.status(403).json({ message: 'You can only view your own saved questions.' });
+      }
+      historyUserId = claims.id;
+    } else {
+      return res.status(401).json({ message: 'Invalid authorization token.' });
     }
 
     if (isMongooseConnected()) {
@@ -211,8 +149,127 @@ const getHistory = async (req, res) => {
   }
 };
 
+const deleteHistoryItem = async (req, res) => {
+  const tokenMatch = (req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  if (!tokenMatch) return res.status(401).json({ message: 'A valid session is required.' });
+
+  let claims;
+  try {
+    claims = jwt.verify(tokenMatch[1], process.env.JWT_SECRET || 'fallback_secret_key');
+  } catch {
+    return res.status(401).json({ message: 'Invalid authorization token.' });
+  }
+
+  const ownerId = claims.isDemo === true ? claims.demoSessionId : claims.id;
+  if (typeof ownerId !== 'string' || ownerId !== req.params.userId) {
+    return res.status(403).json({ message: 'You can only delete your own saved questions.' });
+  }
+
+  try {
+    if (isMongooseConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(req.params.historyId)) {
+        return res.status(404).json({ message: 'Saved question not found.' });
+      }
+      const deleted = await History.deleteOne({
+        _id: req.params.historyId,
+        userId: ownerId,
+      });
+      return deleted.deletedCount
+        ? res.status(204).end()
+        : res.status(404).json({ message: 'Saved question not found.' });
+    }
+
+    const history = getLocalHistory();
+    const remaining = history.filter((item) => (
+      String(item.userId) !== ownerId || String(item._id) !== req.params.historyId
+    ));
+    if (remaining.length === history.length) {
+      return res.status(404).json({ message: 'Saved question not found.' });
+    }
+    saveLocalHistory(remaining);
+    return res.status(204).end();
+  } catch (error) {
+    console.error('History delete error:', error.message);
+    return res.status(500).json({ message: 'Could not delete the saved question.' });
+  }
+};
+
+const saveVerifiedHistoryItem = async (req, res) => {
+  const { question, slides, followUps, mode, depth } = req.body;
+  if (
+    typeof question !== 'string'
+    || !question.trim()
+    || question.trim().length > 1500
+    || !Array.isArray(slides)
+    || slides.length === 0
+  ) {
+    return res.status(400).json({ message: 'A valid verified explanation is required.' });
+  }
+
+  const tokenMatch = (req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  if (!tokenMatch) return res.status(401).json({ message: 'A valid session is required.' });
+
+  let claims;
+  try {
+    claims = jwt.verify(tokenMatch[1], process.env.JWT_SECRET || 'fallback_secret_key');
+  } catch {
+    return res.status(401).json({ message: 'Invalid authorization token.' });
+  }
+
+  const isDemo = claims.isDemo === true;
+  if (isDemo && (claims.email?.toLowerCase() !== DEMO_EMAIL || !claims.demoSessionId)) {
+    return res.status(401).json({ message: 'Invalid demo session.' });
+  }
+  const ownerId = isDemo ? claims.demoSessionId : claims.id;
+  if (typeof ownerId !== 'string' || ownerId !== req.params.userId) {
+    return res.status(403).json({ message: 'You can only save explanations to your own history.' });
+  }
+
+  let usageReserved = false;
+  try {
+    let remaining;
+    if (isDemo) {
+      const usage = await reserveDemoQuestion(ownerId);
+      if (!usage.allowed) {
+        return res.status(403).json({
+          message: "You've reached the 5-question Instant Demo limit. Create a free account to keep learning.",
+          code: 'DEMO_LIMIT_REACHED',
+          remaining: 0,
+        });
+      }
+      usageReserved = true;
+      remaining = usage.remaining;
+    }
+
+    const saved = await addHistoryItem(
+      ownerId,
+      question.trim(),
+      slides,
+      normalizeFollowUps(followUps),
+      mode,
+      depth,
+    );
+    if (!saved) throw new Error('Verified explanation could not be saved.');
+    return res.status(201).json({
+      saved: true,
+      ...(isDemo ? { demoRemaining: remaining } : {}),
+    });
+  } catch (error) {
+    if (usageReserved) {
+      try {
+        await releaseDemoQuestion(ownerId);
+      } catch (releaseError) {
+        console.error('Could not restore demo question allowance:', releaseError.message);
+      }
+    }
+    console.error('Verified history save error:', error.message);
+    return res.status(500).json({ message: 'Could not save this verified explanation.' });
+  }
+};
+
 module.exports = {
   addHistoryItem,
-  ensureDemoHistory,
-  getHistory
+  getHistory,
+  deleteHistoryItem,
+  saveVerifiedHistoryItem,
 };

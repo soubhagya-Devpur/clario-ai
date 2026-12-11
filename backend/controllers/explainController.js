@@ -8,7 +8,7 @@ const {
 } = require('../services/demoUsageService');
 
 const DEMO_EMAIL = 'demo@clario.ai';
-const DEMO_LIMIT_MESSAGE = "You've reached the 3-question Instant Demo limit. Create a free account for unlimited access.";
+const DEMO_LIMIT_MESSAGE = "You've reached the 5-question Instant Demo limit. Create a free account to keep learning.";
 
 /**
  * POST /api/explain or /api/ask
@@ -16,9 +16,21 @@ const DEMO_LIMIT_MESSAGE = "You've reached the 3-question Instant Demo limit. Cr
  * Response: { slides: Array<{title, content}>, followUps: string[], usedModel: string }
  */
 async function generateExplanation(req, res) {
-  const { question, userId, mode, model } = req.body;
+  const {
+    question,
+    userId,
+    mode,
+    model,
+    depth,
+    language,
+    verificationFeedback,
+    deferHistory,
+  } = req.body;
   const normalizedMode = mode === 'code' ? 'code' : 'explain';
-  const normalizedDepth = 'advanced';
+  const normalizedDepth = ['beginner', 'intermediate', 'advanced'].includes(depth) ? depth : 'intermediate';
+  const normalizedLanguage = ['python', 'javascript', 'typescript', 'java', 'cpp', 'go'].includes(language)
+    ? language
+    : 'python';
 
   // Validate input
   if (!question || typeof question !== 'string' || question.trim().length === 0) {
@@ -27,6 +39,9 @@ async function generateExplanation(req, res) {
 
   if (question.trim().length < 3) {
     return res.status(400).json({ error: 'Question is too short. Please be more specific.' });
+  }
+  if (question.trim().length > 1500) {
+    return res.status(400).json({ error: 'Questions must be 1,500 characters or fewer.' });
   }
 
   let claims = null;
@@ -78,7 +93,14 @@ async function generateExplanation(req, res) {
 
   try {
     const startedAt = Date.now();
-    const result = await getExplanationSlides(question.trim(), normalizedMode, normalizedDepth, model);
+    const result = await getExplanationSlides(
+      question.trim(),
+      normalizedMode,
+      normalizedDepth,
+      model,
+      normalizedLanguage,
+      typeof verificationFeedback === 'string' ? verificationFeedback.slice(0, 400) : '',
+    );
     const slides = Array.isArray(result) ? result : result?.slides;
     const followUps = Array.isArray(result?.followUps)
       ? result.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
@@ -100,8 +122,13 @@ async function generateExplanation(req, res) {
     
     // Save to history if userId is provided
     const historyUserId = demoSessionId || userId;
-    if (historyUserId) {
+    if (historyUserId && deferHistory !== true) {
       await addHistoryItem(historyUserId, question.trim(), slides, followUps, normalizedMode, normalizedDepth);
+    }
+
+    if (deferHistory === true && demoUsageReserved) {
+      await releaseDemoQuestion(demoSessionId);
+      demoUsageReserved = false;
     }
     
     return res.status(200).json({
@@ -112,7 +139,7 @@ async function generateExplanation(req, res) {
       depth: normalizedDepth,
       usedModel: result?.usedModel || 'groq-fast',
       responseTimeMs,
-      ...(demoSessionId ? { demoRemaining } : {}),
+      ...(demoSessionId && deferHistory !== true ? { demoRemaining } : {}),
     });
   } catch (err) {
     if (demoUsageReserved) {

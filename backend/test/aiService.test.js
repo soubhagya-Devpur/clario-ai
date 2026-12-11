@@ -52,7 +52,11 @@ require.cache[geminiModulePath] = {
 
 process.env.GROQ_API_KEY = 'parser-regression-test-key';
 process.env.GEMINI_API_KEY = 'parser-regression-test-key';
-const { getExplanationSlides } = require('../services/aiService');
+const {
+  createFallbackFollowUps,
+  getExplanationSlides,
+  getFollowUpTopic,
+} = require('../services/aiService');
 const statsServicePath = require.resolve('../services/statsService');
 require.cache[statsServicePath] = {
   id: statsServicePath,
@@ -61,6 +65,19 @@ require.cache[statsServicePath] = {
   exports: { incrementStats: async () => {} },
 };
 const { generateExplanation } = require('../controllers/explainController');
+
+test('extracts a short topic phrase and creates grammatical follow-ups without echoing the question', () => {
+  const question = 'Give me a simple example of binary search, please!';
+  assert.equal(getFollowUpTopic(question), 'binary search');
+
+  const followUps = createFallbackFollowUps('How does binary search work?');
+  assert.deepEqual(followUps, [
+    'How does binary search behave when values repeat?',
+    'Which boundary cases should you check for binary search?',
+    'When is binary search a good fit?',
+  ]);
+  assert.ok(followUps.every((followUp) => !/give an example of/i.test(followUp)));
+});
 
 test('preserves slide content and follow-ups from a top-level Groq JSON object', async () => {
   groqRequests = [];
@@ -75,26 +92,41 @@ test('preserves slide content and follow-ups from a top-level Groq JSON object',
     followUps: ['How does binary search handle duplicates?'],
   });
 
-  const parsed = await getExplanationSlides('binary search');
+  const parsed = await getExplanationSlides('binary search', 'explain', 'advanced');
 
   assert.equal(groqModel, 'openai/gpt-oss-20b');
   assert.match(groqRequests[0].messages[1].content, /Depth: advanced/);
-  assert.match(groqRequests[0].messages[0].content, /never write dense walls of text/i);
-  assert.match(groqRequests[0].messages[0].content, /exactly four sections/);
-  assert.match(groqRequests[0].messages[0].content, /Clean Code \+ Example/);
+  assert.match(groqRequests[0].messages[0].content, /exactly seven sections/i);
+  assert.match(groqRequests[0].messages[0].content, /Code \+ Example/);
   assert.match(groqRequests[0].messages[0].content, /Step-by-Step Trace/);
-  assert.match(groqRequests[0].messages[0].content, /free of verbose tracing/);
-  assert.match(groqRequests[0].messages[1].content, /• \*\*Invariant:\*\*/);
+  assert.match(groqRequests[0].messages[0].content, /Edge Cases/);
+  assert.match(groqRequests[0].messages[0].content, /References/);
   assert.equal(groqRequests[0].max_tokens, 8192);
   assert.equal(parsed.usedModel, 'groq-fast');
-  assert.equal(parsed.slides.length, 4);
+  assert.equal(parsed.slides.length, 7);
+  assert.deepEqual(parsed.slides.map((slide) => slide.title), [
+    'Core Concept',
+    'Code + Example',
+    'Step-by-Step Trace',
+    'Edge Cases',
+    'Common Mistakes',
+    'Complexity & Trade-offs',
+    'References',
+  ]);
+  assert.match(parsed.slides[3].content, /empty input/i);
   assert.ok(parsed.slides.every((slide) => slide.content !== 'A detailed answer was not available for this section.'));
   assert.equal(parsed.slides[0].content, expectedContent);
   assert.notEqual(parsed.slides[0].content, 'A detailed answer was not available for this section.');
-  assert.deepEqual(parsed.followUps, ['How does binary search handle duplicates?']);
+  assert.match(parsed.slides[6].content, /docs\.python\.org\/3\/library\/bisect\.html/);
+  assert.doesNotMatch(parsed.slides[6].content, /example\.com/);
+  assert.deepEqual(parsed.followUps, [
+    'How does binary search behave when values repeat?',
+    'Which boundary cases should you check for binary search?',
+    'When is binary search a good fit?',
+  ]);
 });
 
-test('Code mode requests a compact code-first response', async () => {
+test('Code mode requests the same structured answer sections and selected language', async () => {
   groqRequests = [];
   groqResponse = JSON.stringify({
     slides: [{
@@ -107,24 +139,24 @@ test('Code mode requests a compact code-first response', async () => {
   const parsed = await getExplanationSlides('binary search', 'code');
   const systemPrompt = groqRequests[0].messages[0].content;
 
-  assert.match(systemPrompt, /Return one section by default, with no more than two sections/);
-  assert.match(systemPrompt, /immediately followed by a fenced code block/);
-  assert.match(systemPrompt, /Example usage/);
-  assert.match(systemPrompt, /Do not include verbose tracing/);
-  assert.doesNotMatch(systemPrompt, /exactly four sections/);
-  assert.equal(parsed.slides.length, 1);
+  assert.match(systemPrompt, /exactly seven sections/i);
+  assert.match(systemPrompt, /complete runnable python example/i);
+  assert.match(systemPrompt, /Step-by-Step Trace/);
+  assert.match(systemPrompt, /Edge Cases/);
+  assert.equal(parsed.slides.length, 7);
+  assert.match(parsed.slides[1].content, /```python/);
   assert.deepEqual(parsed.followUps, [
-    'Can you give an example of binary search?',
-    'What edge cases matter for binary search?',
-    'Where is binary search useful?',
+    'How does binary search behave when values repeat?',
+    'Which boundary cases should you check for binary search?',
+    'When is binary search a good fit?',
   ]);
 });
 
 test('generates topic-relevant follow-ups when the model omits or returns an empty list', async () => {
   const expectedFollowUps = [
-    'Can you give an example of binary search?',
-    'What edge cases matter for binary search?',
-    'Where is binary search useful?',
+    'How does binary search behave when values repeat?',
+    'Which boundary cases should you check for binary search?',
+    'When is binary search a good fit?',
   ];
 
   for (const response of [
@@ -162,14 +194,14 @@ test('includes normalized follow-ups in the explanation API response', async () 
 
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.body.followUps, [
-    'Can you give an example of binary search?',
-    'What edge cases matter for binary search?',
-    'Where is binary search useful?',
+    'How does binary search behave when values repeat?',
+    'Which boundary cases should you check for binary search?',
+    'When is binary search a good fit?',
   ]);
   assert.equal(response.body.usedModel, 'groq-fast');
 });
 
-test('direct coding intent uses the compact code prompt in Explain mode', async () => {
+test('direct coding intent uses the selected language within the structured prompt', async () => {
   groqRequests = [];
   groqResponse = JSON.stringify({
     slides: [{ title: 'Implementation', content: 'A clean solution.' }],
@@ -178,7 +210,8 @@ test('direct coding intent uses the compact code prompt in Explain mode', async 
 
   await getExplanationSlides('Write a Python function that reverses a list');
 
-  assert.match(groqRequests[0].messages[0].content, /Return one section by default/);
+  assert.match(groqRequests[0].messages[0].content, /exactly seven sections/i);
+  assert.match(groqRequests[0].messages[0].content, /runnable python example/i);
   assert.match(groqRequests[0].messages[1].content, /direct, concise implementation/);
 });
 
@@ -212,7 +245,7 @@ test('recovers complete slides from a truncated object response', async () => {
 
   const parsed = await getExplanationSlides('binary search');
 
-  assert.deepEqual(parsed.slides.map((slide) => slide.content), ['Recovered complete slide.']);
+  assert.equal(parsed.slides[0].content, 'Recovered complete slide.');
 });
 
 test('uses the reasoning Groq preset and reports the model that answered', async () => {
@@ -237,7 +270,7 @@ test('uses the reasoning Groq preset and reports the model that answered', async
   assert.match(groqRequests[0].messages[0].content, /"followUps"/);
   assert.equal(groqRequests[0].temperature, 0.4);
   assert.equal(groqRequests[0].max_tokens, 8192);
-  assert.equal(parsed.slides.length, 4);
+  assert.equal(parsed.slides.length, 7);
   assert.ok(parsed.slides.every((slide) => slide.content !== 'A detailed answer was not available for this section.'));
   assert.equal(parsed.usedModel, 'groq-reasoning');
 });
@@ -260,9 +293,13 @@ test('formats Gemini output as JSON and returns the shared structured response',
   assert.equal(geminiRequest.config.responseMimeType, 'application/json');
   assert.equal(geminiRequest.config.maxOutputTokens, 8192);
   assert.equal(parsed.slides[0].content, 'A structured answer.');
-  assert.equal(parsed.slides.length, 4);
+  assert.equal(parsed.slides.length, 7);
   assert.ok(parsed.slides.every((slide) => slide.content !== 'A detailed answer was not available for this section.'));
-  assert.deepEqual(parsed.followUps, ['A follow-up?', 'Another follow-up?', 'One more follow-up?']);
+  assert.deepEqual(parsed.followUps, [
+    'How does binary search behave when values repeat?',
+    'Which boundary cases should you check for binary search?',
+    'When is binary search a good fit?',
+  ]);
   assert.equal(parsed.usedModel, 'gemini-flash');
 });
 
@@ -289,13 +326,14 @@ test('falls back to fast Groq when the Gemini API key is missing', async () => {
   process.env.GEMINI_API_KEY = 'parser-regression-test-key';
 });
 
-test('uses advanced depth even when a caller requests a lower depth', async () => {
+test('uses the requested depth and language in the prompt', async () => {
   groqRequests = [];
   groqResponse = JSON.stringify({ slides: [{ title: 'Advanced', content: 'Detailed.' }] });
 
-  await getExplanationSlides('binary search', 'explain', 'beginner');
+  await getExplanationSlides('binary search', 'explain', 'beginner', 'groq-fast', 'go');
 
-  assert.match(groqRequests[0].messages[1].content, /Depth: advanced/);
+  assert.match(groqRequests[0].messages[1].content, /Depth: beginner/);
+  assert.match(groqRequests[0].messages[1].content, /Language: go/);
 });
 
 test('falls back from Groq reasoning on non-401 errors and reports Fast', async () => {

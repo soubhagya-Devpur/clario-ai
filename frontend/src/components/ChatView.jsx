@@ -1,6 +1,9 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
+import AnswerActions from './AnswerActions';
+import TracePlayback from './TracePlayback';
+import PracticePanel from './PracticePanel';
 import {
   extractCodeBlock,
   getSlideContentOrFallback,
@@ -32,7 +35,7 @@ function renderTerminalOutput(outputText) {
   return <CodeBlock code={outputText} language="EXPECTED OUTPUT" variant="output" />;
 }
 
-function renderTextParagraph(text, key) {
+function renderTextParagraph(text, key, omitTables) {
   const outputMatch = text.match(/^(?:###?\s*)?output[:\s-]*\n?([\s\S]*)$/i);
 
   if (outputMatch) {
@@ -44,13 +47,17 @@ function renderTextParagraph(text, key) {
   }
 
   return (
-    <ReactMarkdown key={key} components={markdownComponents} remarkPlugins={[remarkGfm]}>
+    <ReactMarkdown
+      key={key}
+      components={omitTables ? { ...markdownComponents, table: () => null } : markdownComponents}
+      remarkPlugins={[remarkGfm]}
+    >
       {normalizeBulletMarkers(text)}
     </ReactMarkdown>
   );
 }
 
-function renderChatContent(content) {
+function renderChatContent(content, omitTables = false) {
   const parts = getSlideContentOrFallback(content).split(/(```[\s\S]*?```)/g);
 
   return parts.map((part, idx) => {
@@ -72,7 +79,7 @@ function renderChatContent(content) {
       .split(/\n\n+/)
       .map((paragraph) => paragraph.trim())
       .filter(Boolean)
-      .map((paragraph, paragraphIndex) => renderTextParagraph(paragraph, `${idx}-${paragraphIndex}`));
+      .map((paragraph, paragraphIndex) => renderTextParagraph(paragraph, `${idx}-${paragraphIndex}`, omitTables));
   });
 }
 
@@ -82,6 +89,7 @@ export default function ChatView({
   followUps = [],
   onSelectFollowUp,
   onRestart,
+  readOnly = false,
 }) {
   return (
     <div className="relative z-10 flex min-h-screen flex-col items-center px-4 pb-12 pt-28">
@@ -91,13 +99,18 @@ export default function ChatView({
             <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-zinc-500">Your question</p>
             <p className="break-words text-sm leading-relaxed text-zinc-900 sm:text-base">{question}</p>
           </div>
-          <button
-            onClick={onRestart}
-            className="btn-nav shrink-0 px-4 py-2 text-sm"
-          >
-            Ask Another
-          </button>
+          {!readOnly && (
+            <button
+              onClick={onRestart}
+              className="btn-nav shrink-0 px-4 py-2 text-sm"
+            >
+              Ask Another
+            </button>
+          )}
         </div>
+
+        {!readOnly && <AnswerActions question={question} slides={slides} />}
+        {!readOnly && <PracticePanel slides={slides} />}
 
         <div className="answer-sections space-y-4">
           <p className="clario-badge">Clario</p>
@@ -107,7 +120,12 @@ export default function ChatView({
                 <h2 className="mb-3 text-xl font-semibold text-zinc-900">
                   {typeof slide?.title === 'string' && slide.title.trim() ? slide.title : 'Answer'}
                 </h2>
-                <div>{renderChatContent(slide?.content)}</div>
+                <div>
+                  {renderChatContent(slide?.content, slide?.title?.toLowerCase() === 'step-by-step trace')}
+                  {slide?.title?.toLowerCase() === 'step-by-step trace' && (
+                    <TracePlayback key={slide.content} content={slide.content} />
+                  )}
+                </div>
               </section>
             ))}
           </div>

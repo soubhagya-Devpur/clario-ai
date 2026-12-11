@@ -5,7 +5,6 @@ const mongoose = require('mongoose');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { ensureDemoHistory } = require('./historyController');
 const { incrementStats } = require('../services/statsService');
 const { getDataDirectory } = require('../services/dataDirectory');
 const { createDemoSession, DEMO_QUESTION_LIMIT } = require('../services/demoUsageService');
@@ -201,7 +200,6 @@ const demoLogin = async (_req, res) => {
 
     const demoSessionId = crypto.randomUUID();
     const userId = user._id || user.id;
-    await ensureDemoHistory(demoSessionId);
     await createDemoSession(demoSessionId);
 
     try {

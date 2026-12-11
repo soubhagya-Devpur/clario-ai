@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const DemoSession = require('../models/DemoSession');
 const { getDataDirectory } = require('./dataDirectory');
 
-const DEMO_QUESTION_LIMIT = 3;
+const DEMO_QUESTION_LIMIT = 5;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const DATA_DIR = getDataDirectory();
 const SESSIONS_FILE = path.join(DATA_DIR, 'demo-sessions.json');

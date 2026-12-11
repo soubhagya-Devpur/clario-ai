@@ -48,15 +48,32 @@ export async function loginDemo() {
  * @param {string} [model='groq-fast']
  * @returns {Promise<{question: string, slides: Array<{title: string, content: string}>, followUps: string[], mode: string, depth: string, usedModel: string, responseTimeMs?: number, demoRemaining?: number}>}
  */
-export async function explainQuestion(question, userId, mode = 'explain', model = 'groq-fast') {
-  const response = await api.post('/ask', { question, userId, mode, depth: 'advanced', model });
+export async function explainQuestion(
+  question,
+  userId,
+  mode = 'explain',
+  model = 'groq-fast',
+  depth = 'intermediate',
+  language = 'python',
+  verificationFeedback = '',
+) {
+  const response = await api.post('/ask', {
+    question,
+    userId,
+    mode,
+    depth,
+    language,
+    model,
+    verificationFeedback,
+    deferHistory: true,
+  });
   if (Array.isArray(response.data)) {
     return {
       question,
       slides: response.data,
       followUps: [],
       mode,
-      depth: 'advanced',
+      depth,
       usedModel: 'groq-fast',
     };
   }
@@ -70,7 +87,9 @@ export async function explainQuestion(question, userId, mode = 'explain', model 
       ? response.data.followUps.filter((followUp) => typeof followUp === 'string').map((followUp) => followUp.trim()).filter(Boolean).slice(0, 3)
       : [],
     mode: response.data.mode === 'code' ? 'code' : mode,
-    depth: 'advanced',
+    depth: ['beginner', 'intermediate', 'advanced'].includes(response.data.depth)
+      ? response.data.depth
+      : depth,
     usedModel: ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(response.data.usedModel)
       ? response.data.usedModel
       : 'groq-fast',
@@ -114,4 +133,13 @@ export async function getUserHistory(userId) {
     mode: item.mode === 'code' ? 'code' : 'explain',
     depth: ['beginner', 'intermediate', 'advanced'].includes(item.depth) ? item.depth : 'intermediate',
   }));
+}
+
+export async function deleteUserHistoryItem(userId, historyId) {
+  await api.delete(`/history/${encodeURIComponent(userId)}/${encodeURIComponent(historyId)}`);
+}
+
+export async function saveVerifiedAnswer(userId, answer) {
+  const response = await api.post(`/history/${encodeURIComponent(userId)}`, answer);
+  return response.data;
 }
