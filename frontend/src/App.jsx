@@ -8,26 +8,14 @@ import Spinner from './components/Spinner';
 import AuthenticatedHeader from './components/AuthenticatedHeader';
 import HistorySidebar from './components/HistorySidebar';
 import DemoUpgradeCard from './components/DemoUpgradeCard';
-import {
-  deleteUserHistoryItem,
-  explainQuestion,
-  getUserHistory,
-  loginDemo,
-  saveVerifiedAnswer,
-} from './services/api';
+import { explainQuestion, getUserHistory, loginDemo } from './services/api';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
 import Landing from './pages/Landing';
-import { CodeVerificationError, verifyGeneratedCode } from './utils/codeVerification';
-import SharedExplanation from './pages/SharedExplanation';
-import LearningProgress from './components/LearningProgress';
-import { readLearningProgress, recordLearnedTopic } from './utils/learningProgress';
-import { getTopicCategory, logLearningEvent } from './utils/analytics';
-import ProductInfo from './pages/ProductInfo';
 
 const DEMO_EMAIL = 'demo@clario.ai';
-const DEMO_QUESTION_LIMIT = 5;
+const DEMO_QUESTION_LIMIT = 3;
 
 function getStoredUser() {
   try {
@@ -43,11 +31,6 @@ function getStoredModel() {
   return ['groq-fast', 'groq-reasoning', 'gemini-flash'].includes(storedModel)
     ? storedModel
     : 'groq-fast';
-}
-
-function getStoredPreference(key, allowedValues, fallback) {
-  const value = localStorage.getItem(key);
-  return allowedValues.includes(value) ? value : fallback;
 }
 
 function ExplainerApp() {
@@ -69,22 +52,10 @@ function ExplainerApp() {
   const [questionTitle, setQuestionTitle] = useState(historyItem?.question || '');
   const [mode, setMode] = useState(historyItem?.mode === 'code' ? 'code' : 'explain');
   const [model, setModel] = useState(getStoredModel);
-  const [depth, setDepth] = useState(() => getStoredPreference(
-    'clario_depth',
-    ['beginner', 'intermediate', 'advanced'],
-    historyItem?.depth || 'intermediate',
-  ));
-  const [language, setLanguage] = useState(() => getStoredPreference(
-    'clario_language',
-    ['python', 'javascript', 'typescript', 'java', 'cpp', 'go'],
-    'python',
-  ));
   const [loading, setLoading] = useState(false);
-  const [loadingPhase, setLoadingPhase] = useState('Generating your explanation...');
   const [historyItems, setHistoryItems] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState('');
-  const [learningProgress, setLearningProgress] = useState(readLearningProgress);
   const [activeHistoryId, setActiveHistoryId] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -99,7 +70,6 @@ function ExplainerApp() {
   const [demoSessionError, setDemoSessionError] = useState('');
   const generationRequestId = useRef(0);
   const demoSessionRequest = useRef(null);
-  const lastRequest = useRef(null);
 
   const userId = user?._id || user?.id;
   const historyIdentity = isDemoUser ? user?.demoSessionId : userId;
@@ -204,95 +174,25 @@ function ExplainerApp() {
       : 'groq-fast';
     setModel(normalizedModel);
     localStorage.setItem('clario_model', normalizedModel);
-    logLearningEvent('model_choice', { model: normalizedModel });
-  };
-
-  const handleDepthChange = (selectedDepth) => {
-    if (!['beginner', 'intermediate', 'advanced'].includes(selectedDepth)) return;
-    setDepth(selectedDepth);
-    localStorage.setItem('clario_depth', selectedDepth);
-  };
-
-  const handleLanguageChange = (selectedLanguage) => {
-    if (!['python', 'javascript', 'typescript', 'java', 'cpp', 'go'].includes(selectedLanguage)) return;
-    setLanguage(selectedLanguage);
-    localStorage.setItem('clario_language', selectedLanguage);
   };
 
   // Handle question generation
-  const handleGenerate = async (
-    question,
-    selectedMode,
-    selectedModel = model,
-    selectedDepth = depth,
-    selectedLanguage = language,
-  ) => {
+  const handleGenerate = async (question, selectedMode, selectedModel = model) => {
     if (isDemoUser && demoRemaining <= 0) return;
-    lastRequest.current = { question, selectedMode, selectedModel, selectedDepth, selectedLanguage };
     const requestId = generationRequestId.current + 1;
     generationRequestId.current = requestId;
     setError(null);
-    setLoadingPhase('Generating your explanation...');
     setMode(selectedMode);
     setQuestionTitle(question);
     setLoading(true);
     setView('loading');
 
     try {
-      let data;
-      let verificationFeedback = '';
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        data = await explainQuestion(
-          question,
-          userId,
-          selectedMode,
-          selectedModel,
-          selectedDepth,
-          selectedLanguage,
-          verificationFeedback,
-        );
-        setLoadingPhase('Checking code and comparing the trace...');
-        try {
-          await verifyGeneratedCode(data.slides);
-          break;
-        } catch (verificationError) {
-          if (!(verificationError instanceof CodeVerificationError)) throw verificationError;
-          if (!verificationError.retryable || attempt === 1) throw verificationError;
-          verificationFeedback = verificationError.message;
-          setLoadingPhase('Regenerating a code sample that matches its trace...');
-        }
-      }
-      if (requestId !== generationRequestId.current) return;
-      let answerSaved = false;
-      if (historyIdentity) {
-        try {
-          const saved = await saveVerifiedAnswer(historyIdentity, {
-            question: data.question || question,
-            slides: data.slides,
-            followUps: data.followUps,
-            mode: data.mode,
-            depth: data.depth,
-          });
-          if (isDemoUser && Number.isInteger(saved.demoRemaining)) {
-            updateDemoRemaining(saved.demoRemaining);
-          }
-          answerSaved = true;
-        } catch (saveError) {
-          console.error('Verified answer could not be saved to history:', saveError);
-          setHistoryError('This answer was verified, but could not be saved to history.');
-        }
-      }
+      const data = await explainQuestion(question, userId, selectedMode, selectedModel);
       if (isDemoUser && Number.isInteger(data.demoRemaining)) {
         updateDemoRemaining(data.demoRemaining);
       }
       if (requestId === generationRequestId.current) {
-        setLearningProgress(recordLearnedTopic(question));
-        logLearningEvent('topic_learned', {
-          category: getTopicCategory(question),
-          model: data.usedModel,
-          depth: selectedDepth,
-          language: selectedLanguage,
-        });
         setQuestionTitle(data.question || question);
         setMode(data.mode === 'code' ? 'code' : 'explain');
         setSlides(data.slides);
@@ -302,7 +202,7 @@ function ExplainerApp() {
         setActiveHistoryId(null);
         setView('slides');
       }
-      if (answerSaved) await refreshHistory();
+      await refreshHistory();
     } catch (err) {
       if (err?.response?.status === 403 && err.response.data?.code === 'DEMO_LIMIT_REACHED') {
         updateDemoRemaining(0);
@@ -311,9 +211,7 @@ function ExplainerApp() {
         return;
       }
       if (requestId !== generationRequestId.current) return;
-      logLearningEvent('request_error', { category: getTopicCategory(question) });
       const msg =
-        (err instanceof CodeVerificationError ? err.message : null) ||
         err?.response?.data?.error ||
         (err.code === 'ECONNABORTED' ? 'Request timed out. Please try again.' : null) ||
         (err.code === 'ERR_NETWORK' ? 'Cannot connect to server. Make sure the backend is running on port 5000.' : null) ||
@@ -325,22 +223,9 @@ function ExplainerApp() {
     }
   };
 
-  const handleRetry = () => {
-    if (!lastRequest.current || loading) return;
-    const request = lastRequest.current;
-    handleGenerate(
-      request.question,
-      request.selectedMode,
-      request.selectedModel,
-      request.selectedDepth,
-      request.selectedLanguage,
-    );
-  };
-
   const handleSelectFollowUp = (questionText) => {
     const followUpQuestion = typeof questionText === 'string' ? questionText.trim() : '';
     if (!followUpQuestion || loading) return;
-    logLearningEvent('follow_up_click', { category: getTopicCategory(followUpQuestion) });
     return handleGenerate(followUpQuestion, mode, model);
   };
 
@@ -362,12 +247,6 @@ function ExplainerApp() {
   }, [currentSlide]);
 
   const handleRestart = () => {
-    if (isDemoUser && demoRemaining <= 0 && slides.length > 0) {
-      setView('slides');
-      setError(null);
-      return;
-    }
-    if (loading) logLearningEvent('drop_off', { category: getTopicCategory(questionTitle) });
     generationRequestId.current += 1;
     setLoading(false);
     setSlides([]);
@@ -392,19 +271,6 @@ function ExplainerApp() {
     setError(null);
     setActiveHistoryId(item._id || null);
     setView('slides');
-  };
-
-  const handleHistoryDelete = async (item) => {
-    if (!historyIdentity || !item?._id) return;
-    try {
-      await deleteUserHistoryItem(historyIdentity, item._id);
-      setHistoryItems((items) => items.filter((savedItem) => savedItem._id !== item._id));
-      if (activeHistoryId === item._id) handleRestart();
-      setHistoryError('');
-    } catch (deleteError) {
-      console.error('Failed to delete saved question:', deleteError);
-      setHistoryError('Could not delete this saved question. Please try again.');
-    }
   };
 
   // Keyboard navigation
@@ -440,7 +306,6 @@ function ExplainerApp() {
           onClose={() => setMobileSidebarOpen(false)}
           onNewQuestion={handleRestart}
           onSelect={handleHistorySelect}
-          onDelete={handleHistoryDelete}
           onRetry={refreshHistory}
         />
         <main className="workspace-main">
@@ -469,10 +334,6 @@ function ExplainerApp() {
           )}
 
           {!demoSessionLoading && !demoSessionError && view === 'home' && !demoLimitReached && (
-            <LearningProgress progress={learningProgress} />
-          )}
-
-          {!demoSessionLoading && !demoSessionError && view === 'home' && !demoLimitReached && (
             <InputBox
               key={inputResetKey}
               onGenerate={handleGenerate}
@@ -482,11 +343,6 @@ function ExplainerApp() {
               onModeChange={setMode}
               model={model}
               onModelChange={handleModelChange}
-              depth={depth}
-              onDepthChange={handleDepthChange}
-              language={language}
-              onLanguageChange={handleLanguageChange}
-              onRetry={handleRetry}
             />
           )}
 
@@ -500,7 +356,7 @@ function ExplainerApp() {
                 <p className="text-zinc-900 text-xl font-bold mb-6 leading-snug">
                   {questionTitle}
                 </p>
-                <Spinner message={loadingPhase} />
+                <Spinner />
               </div>
             </div>
           )}
@@ -512,8 +368,6 @@ function ExplainerApp() {
               slides={slides}
               followUps={followUps}
               onSelectFollowUp={handleSelectFollowUp}
-              question={questionTitle}
-              allSlides={slides}
               onRestart={handleRestart}
             />
           )}
@@ -585,10 +439,6 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/app" element={<ExplainerApp />} />
-        <Route path="/share" element={<SharedExplanation />} />
-        <Route path="/privacy" element={<ProductInfo page="privacy" />} />
-        <Route path="/limits" element={<ProductInfo page="limits" />} />
-        <Route path="/pricing" element={<ProductInfo page="pricing" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -14,11 +14,6 @@ export default function InputBox({
   onModeChange,
   model,
   onModelChange,
-  depth,
-  onDepthChange,
-  language,
-  onLanguageChange,
-  onRetry,
 }) {
   const [question, setQuestion] = useState('');
   const textareaRef = useRef(null);
@@ -74,7 +69,7 @@ export default function InputBox({
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={handleKeyDown}
             disabled={loading}
-            maxLength={1500}
+            maxLength={500}
             rows={1}
           />
 
@@ -102,54 +97,22 @@ export default function InputBox({
               </div>
 
               <label className="sr-only" htmlFor="model-selector">Answer model</label>
-              <div className="command-model-control">
-                <select
-                  id="model-selector"
-                  className="command-model-selector"
-                  value={model}
-                  onChange={(event) => onModelChange(event.target.value)}
-                  disabled={loading}
-                >
-                  <option value="groq-fast">Quick</option>
-                  <option value="groq-reasoning">Balanced</option>
-                  <option value="gemini-flash">Deep</option>
-                </select>
-                <span className="command-model-caption" aria-hidden="true">
-                  {model === 'groq-reasoning' ? 'Llama 3.3 70B' : model === 'gemini-flash' ? 'Gemini 2.5 Flash' : 'GPT-OSS 20B'}
-                </span>
-              </div>
-              <label className="sr-only" htmlFor="depth-selector">Explanation level</label>
               <select
-                id="depth-selector"
+                id="model-selector"
                 className="command-model-selector"
-                value={depth}
-                onChange={(event) => onDepthChange(event.target.value)}
+                value={model}
+                onChange={(event) => onModelChange(event.target.value)}
                 disabled={loading}
               >
-                <option value="beginner">Beginner</option>
-                <option value="intermediate">Intermediate</option>
-                <option value="advanced">Advanced</option>
-              </select>
-              <label className="sr-only" htmlFor="language-selector">Code language</label>
-              <select
-                id="language-selector"
-                className="command-model-selector"
-                value={language}
-                onChange={(event) => onLanguageChange(event.target.value)}
-                disabled={loading}
-              >
-                <option value="python">Python</option>
-                <option value="javascript">JavaScript</option>
-                <option value="typescript">TypeScript</option>
-                <option value="java">Java</option>
-                <option value="cpp">C++</option>
-                <option value="go">Go</option>
+                <option value="groq-fast">⚡ Fast (GPT-OSS 20B)</option>
+                <option value="groq-reasoning">🧠 Reasoning (Llama 3.3 70B)</option>
+                <option value="gemini-flash">✨ Gemini 2.5 Flash</option>
               </select>
             </div>
 
             <div className="command-actions">
-              <span className="command-character-count" aria-live="polite" aria-atomic="true">
-                {question.length}/1500
+              <span className="command-character-count" aria-live="polite">
+                {question.length}/500
               </span>
               <button
                 id="generate-btn"
@@ -174,9 +137,6 @@ export default function InputBox({
           <div className="command-error" role="alert">
             <span aria-hidden="true">!</span>
             <p>{error}</p>
-            <button type="button" className="command-retry" onClick={onRetry} disabled={loading}>
-              Retry
-            </button>
           </div>
         )}
 

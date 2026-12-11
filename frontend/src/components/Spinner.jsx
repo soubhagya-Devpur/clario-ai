@@ -1,4 +1,4 @@
-export default function Spinner({ message = 'Generating your explanation...' }) {
+export default function Spinner() {
   return (
     <div className="flex flex-col items-center justify-center gap-6 py-8">
       {/* Animated rings */}
@@ -16,10 +16,10 @@ export default function Spinner({ message = 'Generating your explanation...' }) 
       {/* Text */}
       <div className="text-center">
         <p className="text-zinc-700 text-lg font-semibold tracking-wide">
-          {message}
+          Generating your explanation...
         </p>
         <p className="text-zinc-500 text-sm mt-1 font-medium">
-          Code samples are checked before the answer is shown
+          AI is crafting your slides
         </p>
       </div>
 

@@ -171,8 +171,8 @@ export default function Landing() {
           <p className="landing-eyebrow hero-badge"><span /> A little more clarity, every day</p>
           <h1>Make room for understanding</h1>
           <p className="hero-description">
-            Unlike a general chatbot, Clario verifies runnable code, visualizes step-by-step traces,
-            and turns explanations into practice. Learn concepts deeply without the clutter.
+            An AI-powered assistant that turns complex questions into structured, navigable concept
+            slides and code cards. Learn concepts deeply without the clutter.
           </p>
           <div className="hero-actions">
             <Link className="hero-primary" to="/register">Get started <span aria-hidden="true">↗</span></Link>
@@ -291,9 +291,6 @@ export default function Landing() {
             <a href="#features">What you can do</a>
             <a href="#how-it-works">How it works</a>
             <Link to="/login">Log in</Link>
-            <Link to="/privacy">Privacy</Link>
-            <Link to="/limits">Usage limits</Link>
-            <Link to="/pricing">Pricing</Link>
             <button type="button" onClick={handleDemoLogin} disabled={demoLoading}>
               {demoLoading ? 'Opening demo…' : 'Try Demo'}
             </button>

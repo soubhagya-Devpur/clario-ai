@@ -65,44 +65,52 @@ function startsWithCodingIntent(question) {
   return /^(?:please\s+)?(?:write|implement|code|create|program|build|generate)\b|\b(?:code|program|snippet|script|function)\s+(?:for|to|in)\b/i.test(question.trim());
 }
 
+function isGeneralNonCodeQuery(question, mode) {
+  if (mode === 'code' || startsWithCodingIntent(question)) return false;
+  return /\b(ideas?|brainstorm|tips|roadmap|career|resume|project\s+ideas?|list\s+of|pros\s+and\s+cons|best\s+practices|compare|difference\s+between|why\s+use|when\s+to\s+use)\b/i.test(question.trim());
+}
+
 /**
  * Calls the selected model and returns structured explanation data for the given topic.
  * @param {string} question - The user's question/doubt.
  * @returns {Promise<{slides: Array<{title: string, content: string}>, followUps: string[], usedModel: string}>}
  */
-async function getExplanationSlides(
-  question,
-  mode = 'explain',
-  depth = 'intermediate',
-  model = 'groq-fast',
-  language = 'python',
-  verificationFeedback = '',
-) {
+async function getExplanationSlides(question, mode = 'explain', _depth = 'advanced', model = 'groq-fast') {
   const normalizedQuestion = capitalizeQuestion(question);
-  const normalizedDepth = Object.prototype.hasOwnProperty.call(DEPTH_GUIDANCE, depth) ? depth : 'intermediate';
-  const supportedLanguages = new Set(['python', 'javascript', 'typescript', 'java', 'cpp', 'go']);
-  const normalizedLanguage = supportedLanguages.has(language) ? language : 'python';
+  const normalizedDepth = 'advanced';
   const selectedModel = Object.prototype.hasOwnProperty.call(MODEL_PRESETS, model) ? model : 'groq-fast';
   const depthGuidance = DEPTH_GUIDANCE[normalizedDepth];
   const isCodeResponse = mode === 'code' || startsWithCodingIntent(normalizedQuestion);
-  const responseDepthGuidance = `${depthGuidance.guidance} ${isCodeResponse
-    ? `Use clean, runnable ${normalizedLanguage} code.`
-    : ''}`;
+  const isGeneralResponse = isGeneralNonCodeQuery(normalizedQuestion, mode);
+
+  const responseDepthGuidance = isCodeResponse
+    ? 'Prioritize technical correctness and clean, production-style code while staying concise.'
+    : isGeneralResponse
+      ? 'Give practical, concrete, well-structured insights with bold lead-ins and actionable details.'
+      : depthGuidance.guidance;
+
   const modeInstructions = isCodeResponse
-    ? `Prioritize a direct, concise implementation in ${normalizedLanguage}.`
-    : "Answer the user's question directly in a structured learning format.";
+    ? 'Give the user a direct, concise implementation. Keep the code clean, production-style, runnable, and easy to copy.'
+    : isGeneralResponse
+      ? 'The user asked an open-ended, brainstorming, or non-coding question. Answer directly with structured, practical bullet sections—do NOT force code blocks or Big-O complexity sections.'
+      : 'The user requested a technical/CS conceptual explanation. Answer clearly and directly in structured slide form.';
 
-  const responseInstructions = `Return exactly seven sections, in this order, with these exact titles:
-1. "Core Concept" — explain key terms on first use; tune vocabulary, depth and examples to ${normalizedDepth}.
-2. "Code + Example" — provide a complete runnable ${normalizedLanguage} example when suited to the topic. Add deterministic usage and exact expected output in a language comment. For non-code topics, explain why code is not applicable.
-3. "Step-by-Step Trace" — for algorithms, show a state table with columns low, high, mid, value, decision and mark low/mid/high on the example array. State transitions and the final output must agree with the code.
-4. "Edge Cases" — explicitly cover empty input, a single element, duplicates, out-of-range values, and relevant language pitfalls. Explain overflow-safe midpoint calculation where relevant (for example, low + (high - low) / 2 in Java/C++).
-5. "Common Mistakes" — cover off-by-one errors, infinite loops, and incorrect assumptions relevant to the topic.
-6. "Complexity & Trade-offs" — concise time/space complexity and practical trade-offs. Label material beyond ${normalizedDepth} level as "Advanced".
-7. "References" — include 2-3 real, trusted references for conceptual topics only; use canonical URLs you know to be valid. If no directly relevant reliable source is known, say no references were selected rather than inventing links.
-Define every technical term on first use. Never invent links. Set followUps to three natural, grammatical questions about the extracted topic; do not repeat the raw question or phrases such as "give an example of".`;
+    const responseInstructions = isCodeResponse
+    ? `Return one section by default, with no more than two sections. The first section must begin with one crisp summary sentence immediately followed by a fenced code block containing the complete solution. Use short, useful inline comments (for example, "# Target found" and "# Discard left half") and put a clean example-usage block at the bottom of the code, marked with the language's comment syntax (for example, "# Example usage" or "// Example usage"). When writing Python, use ONLY the Python standard library so it runs cleanly in browser Pyodide without third-party packages. Keep the code copy-pasteable and runnable with the Run button. Do not include verbose tracing, per-iteration print/log calls, or test-output noise; print or log only the final example result when useful. Add an optional second section titled "Complexity & Notes" only when useful, with at most three brief bullets. Set "followUps" to an empty array.`
+    : isGeneralResponse
+      ? `Return a SINGLE item in the "slides" array (do NOT split into multiple slides) with "title": "" (empty string) and "content" formatted like a crisp, helpful AI assistant answer:
+- Start with ONE direct, natural opening sentence (e.g., "Here are 5 practical AI project ideas ranging from beginner ML to modern RAG and agent systems:").
+- Follow with a clean numbered list (1. **Bold Title:** concise 1-2 sentence explanation) or scannable bullet points.
+- End with ONE short, helpful closing tip or next-step suggestion.
+- Do NOT include code blocks, step-by-step traces, or Big-O complexity sections unless explicitly requested. Set "followUps" to an empty array.`
+      : `Return exactly four sections with these titles and purposes:
+1. "Core Concept" — one crisp takeaway sentence followed by 3 to 4 concise, bold-led bullets such as "• **Invariant:** ...".
+2. "Clean Code + Example" — complete, readable, runnable code using ONLY the Python standard library (no third-party packages like torch, numpy, or transformers) with brief comments and a clean example-usage block at the bottom. Keep the code free of verbose tracing or per-iteration print/log calls; show the walkthrough separately in the next section.
+3. "Step-by-Step Trace" — show a concrete example and state transitions in a clear, compact fenced text block.
+4. "Complexity & Trade-offs" — concise time/space complexity and practical trade-off bullets.
+Keep all sections technically deep but easy to scan; never write dense walls of text. Set "followUps" to an empty array.`;
 
-  const followUpsExample = '["What happens when the input contains duplicates?", "Which boundary cases should be checked?", "When is this approach a good fit?"]';
+  const followUpsExample = '[]';
 
   const prompt = `${modeInstructions}
 
@@ -118,9 +126,7 @@ Return only a valid JSON object with exactly these top-level keys and this shape
 
 ${responseInstructions}
 
-Depth: ${normalizedDepth}
-Language: ${normalizedLanguage}
-${verificationFeedback ? `The previous sample failed sandbox verification: ${verificationFeedback}. Correct the implementation, expected output, and trace; do not claim verification.` : ''}`;
+Depth: ${normalizedDepth}`;
 
   const systemInstruction = `You are Clario, a friendly AI tutor. ${responseDepthGuidance} ${responseInstructions} Return only valid JSON with exactly these top-level keys: "slides" and "followUps". Every slide must contain exactly "title" and "content". Wrap all code in fenced Markdown blocks with an explicit language tag when code is included, and do not add prose outside the JSON. Never use raw LaTeX math delimiters.`;
 
@@ -354,137 +360,55 @@ function normalizeSlide(slide) {
   };
 }
 
+function normalizeFollowUps(followUps) {
+  return Array.isArray(followUps)
+    ? followUps.filter((question) => typeof question === 'string').map((question) => question.trim()).filter(Boolean).slice(0, 3)
+    : [];
+}
+
 function getFollowUpTopic(question) {
   const topic = String(question || '')
     .trim()
-    .replace(/[?!.,\s]+$/g, '')
-    .replace(/^(?:please\s+)?(?:can|could|would)\s+you\s+/i, '')
-    .replace(/^(?:please\s+)?(?:give me|show me)\s+(?:a|an)?\s*(?:simple\s+)?(?:example|overview|explanation)\s+(?:of\s+)?/i, '')
-    .replace(/^(?:please\s+)?(?:explain|describe|define|write|implement|create|code|program|build|generate|tell\s+me\s+about)\s+/i, '')
-    .replace(/^(?:what\s+(?:(?:is|are|happens\s+to|happens\s+when)|does|do)|how\s+(?:does|do|is|are|can|to)|why\s+(?:does|do|is|are)|when\s+(?:should|does|do|is|are)|where\s+(?:is|are|does|do))\s+/i, '')
-    .replace(/\b(?:work|works|working)\s*$/i, '')
-    .replace(/\s+(?:with|using)\s+(?:an?\s+)?(?:simple\s+)?example$/i, '')
-    .replace(/\s+(?:in\s+simple\s+terms|for\s+beginners)$/i, '')
-    .replace(/[,;]?\s*please$/i, '')
-    .replace(/[?!.,\s]+$/g, '')
-    .replace(/\s+/g, ' ')
+    .replace(/[?!.\s]+$/g, '')
+    .replace(/^(?:please\s+)?(?:can you|could you|would you)\s+/i, '')
+    .replace(/^(?:please\s+)?(?:explain|describe|define|write|implement|create|code|program\s+for|build|generate|what\s+is|what\s+are|how\s+does|how\s+do|why\s+does|why\s+do|tell\s+me\s+about)\s+/i, '')
+    .replace(/\s+work$/i, '')
     .trim();
 
-  return (topic || 'this topic').slice(0, 60).trim();
+  return (topic || 'this topic').slice(0, 80).trim();
 }
 
 function createFallbackFollowUps(question) {
-  const topic = getFollowUpTopic(question);
+  const topic = getFollowUpTopic(question).slice(0, 60).trim();
   return [
-    `How does ${topic} behave when values repeat?`,
-    `Which boundary cases should you check for ${topic}?`,
-    `When is ${topic} a good fit?`,
+    `Can you give an example of ${topic}?`,
+    `What edge cases matter for ${topic}?`,
+    `Where is ${topic} useful?`,
   ];
-}
-
-function getVettedReferences(question) {
-  const topic = String(question || '').toLowerCase();
-  if (/\b(binary search|search in a sorted|bisect)\b/.test(topic)) {
-    return [
-      '[Python bisect documentation](https://docs.python.org/3/library/bisect.html)',
-      '[CP-Algorithms: Binary Search](https://cp-algorithms.com/num_methods/binary_search.html)',
-    ];
-  }
-  if (/\b(consensus|raft|paxos)\b/.test(topic)) {
-    return [
-      '[In Search of an Understandable Consensus Algorithm (Raft)](https://raft.github.io/raft.pdf)',
-      '[The Part-Time Parliament (Paxos)](https://lamport.azurewebsites.net/pubs/lamport-paxos.pdf)',
-    ];
-  }
-  if (/\b(cache|caching|cache-control)\b/.test(topic)) {
-    return [
-      '[MDN: HTTP caching](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching)',
-      '[RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111)',
-    ];
-  }
-  if (/\breact\b/.test(topic)) {
-    return [
-      '[React: Learn](https://react.dev/learn)',
-      '[React: Reference](https://react.dev/reference/react)',
-    ];
-  }
-  return [];
-}
-
-const ANSWER_SECTIONS = [
-  'Core Concept',
-  'Code + Example',
-  'Step-by-Step Trace',
-  'Edge Cases',
-  'Common Mistakes',
-  'Complexity & Trade-offs',
-  'References',
-];
-
-const EMPTY_SECTION_CONTENT = {
-  'Core Concept': 'A focused explanation of this concept belongs here.',
-  'Code + Example': 'A code sample is not applicable to this question, or no runnable example was provided.',
-  'Step-by-Step Trace': 'A step-by-step trace is not applicable to this question, or no trace was provided.',
-  'Edge Cases': 'Check empty input, a single element, duplicates, out-of-range values, and language-specific pitfalls. In Java and C++, compute a midpoint with low + (high - low) / 2 to avoid overflow.',
-  'Common Mistakes': 'Avoid off-by-one errors, loops that do not make progress, and assumptions that the input always satisfies preconditions.',
-  'Complexity & Trade-offs': 'Complexity and practical trade-offs depend on the specific implementation. Advanced: verify the assumptions before applying asymptotic bounds.',
-  References: 'No vetted reference links were selected for this topic.',
-};
-
-function identifySection(slide) {
-  const title = slide.title.toLowerCase();
-  if (/core concept/.test(title)) return 'Core Concept';
-  if (/code.*example|clean code|implementation/.test(title)) return 'Code + Example';
-  if (/step.*trace|trace|walkthrough/.test(title)) return 'Step-by-Step Trace';
-  if (/edge case/.test(title)) return 'Edge Cases';
-  if (/common mistake/.test(title)) return 'Common Mistakes';
-  if (/complexity|trade.?off/.test(title)) return 'Complexity & Trade-offs';
-  if (/reference/.test(title)) return 'References';
-  if (/```/.test(slide.content)) return 'Code + Example';
-  return null;
-}
-
-function normalizeStructuredSlides(slides) {
-  const sections = new Map();
-  const normalizedSlides = slides.map(normalizeSlide);
-  normalizedSlides.forEach((slide) => {
-    let section = identifySection(slide);
-    if (!section || sections.has(section)) {
-      section = ANSWER_SECTIONS.find((candidate) => !sections.has(candidate));
-    }
-    if (section) sections.set(section, slide.content);
-  });
-
-  return ANSWER_SECTIONS.map((title) => ({
-    title,
-    content: sections.get(title) || EMPTY_SECTION_CONTENT[title],
-  }));
 }
 
 function normalizeExplanationResponse(value, question) {
   let slides;
+  let followUps;
 
   if (Array.isArray(value)) {
     slides = value;
+    followUps = [];
   } else if (value && typeof value === 'object' && Array.isArray(value.slides)) {
     slides = value.slides;
+    followUps = value.followUps;
   } else {
     return null;
   }
 
   if (!isSlideArray(slides)) return null;
 
-  const normalizedSlides = normalizeStructuredSlides(slides.length > 0 ? slides : [{}]);
-  const referencesSlide = normalizedSlides.find((slide) => slide.title.toLowerCase() === 'references');
-  if (referencesSlide) {
-    const references = getVettedReferences(question);
-    referencesSlide.content = references.length
-      ? references.join('\n\n')
-      : 'No vetted reference links were selected for this topic.';
-  }
+  const normalizedFollowUps = normalizeFollowUps(followUps);
   return {
-    slides: normalizedSlides,
-    followUps: createFallbackFollowUps(question),
+    slides: slides.length > 0 ? slides.map(normalizeSlide) : [normalizeSlide({})],
+    followUps: normalizedFollowUps.length > 0
+      ? normalizedFollowUps
+      : createFallbackFollowUps(question),
   };
 }
 
@@ -593,4 +517,4 @@ function parseExplanationResponse(rawContent, question) {
   };
 }
 
-module.exports = { getExplanationSlides, createFallbackFollowUps, getFollowUpTopic };
+module.exports = { getExplanationSlides };

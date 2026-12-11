@@ -1,8 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
-import AnswerActions from './AnswerActions';
-import PracticePanel from './PracticePanel';
 import {
   extractCodeBlock,
   getSlideContentOrFallback,
@@ -42,8 +40,6 @@ export default function SlideCard({
   direction = 'right',
   followUps = [],
   onSelectFollowUp,
-  question,
-  allSlides,
 }) {
   const badgeNumber = String(index + 1).padStart(2, '0');
   const hasMultipleSlides = total > 1;
@@ -104,8 +100,6 @@ export default function SlideCard({
           <div className="h-px w-16 rounded-full bg-zinc-200" />
 
           <div className="text-zinc-700">{renderSlideContent(slide?.content)}</div>
-          <AnswerActions question={question} slides={allSlides || [slide]} />
-          <PracticePanel slides={allSlides || [slide]} />
 
           {hasMultipleSlides && (
             <div className="flex gap-1.5">

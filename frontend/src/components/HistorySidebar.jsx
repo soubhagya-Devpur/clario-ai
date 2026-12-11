@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 function formatRelativeDate(value) {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return 'Saved';
@@ -21,6 +19,7 @@ function formatRelativeDate(value) {
     unit,
   );
 }
+
 function PlusIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
@@ -41,13 +40,8 @@ export default function HistorySidebar({
   onNewQuestion,
   onSelect,
   onRetry,
-  onDelete,
 }) {
   const isCollapsed = collapsed && !mobileOpen;
-  const [search, setSearch] = useState('');
-  const visibleItems = items.filter((item) => (
-    String(item.question || '').toLowerCase().includes(search.toLowerCase())
-  ));
 
   return (
     <>
@@ -109,20 +103,6 @@ export default function HistorySidebar({
           {!isCollapsed && <span>New Question</span>}
         </button>
 
-        {!isCollapsed && items.length > 0 && (
-          <label className="sr-only" htmlFor="history-search">Search saved questions</label>
-        )}
-        {!isCollapsed && items.length > 0 && (
-          <input
-            id="history-search"
-            className="history-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search history"
-          />
-        )}
-
         {error && !isCollapsed && (
           <div className="history-load-error" role="alert">
             <p>{error}</p>
@@ -137,10 +117,7 @@ export default function HistorySidebar({
           {!loading && !items.length && !error && !isCollapsed && (
             <p className="history-empty">Your saved questions will appear here.</p>
           )}
-          {!loading && items.length > 0 && !visibleItems.length && !isCollapsed && (
-            <p className="history-empty">No saved questions match your search.</p>
-          )}
-          {visibleItems.map((item, index) => {
+          {items.map((item, index) => {
             const itemId = item._id || `${item.createdAt || 'saved'}-${index}`;
             const isActive = Boolean(activeId && item._id && activeId === item._id);
             const question = typeof item.question === 'string' && item.question.trim()
@@ -148,42 +125,29 @@ export default function HistorySidebar({
               : 'Untitled question';
 
             return (
-              <div key={itemId} className="history-item-row">
-                <button
-                  type="button"
-                  className={`history-item${isActive ? ' is-active' : ''}`}
-                  onClick={() => {
-                    onSelect(item);
-                    onClose();
-                  }}
-                  title={question}
-                  aria-current={isActive ? 'page' : undefined}
-                >
-                  {isCollapsed ? (
-                    <span className="history-collapsed-index">{String(index + 1).padStart(2, '0')}</span>
-                  ) : (
-                    <>
-                      <span className="history-item-question">{question}</span>
-                      <span className="history-item-meta">
-                        <time dateTime={item.createdAt || undefined} title={item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}>
-                          {formatRelativeDate(item.createdAt)}
-                        </time>
-                        <span className="history-mode-badge">{item.mode === 'code' ? 'Code' : 'Explain'}</span>
-                      </span>
-                    </>
-                  )}
-                </button>
-                {!isCollapsed && item._id && (
-                  <button
-                    type="button"
-                    className="history-item-delete"
-                    aria-label={`Delete saved question: ${question}`}
-                    onClick={() => onDelete(item)}
-                  >
-                    Delete
-                  </button>
+              <button
+                key={itemId}
+                type="button"
+                className={`history-item${isActive ? ' is-active' : ''}`}
+                onClick={() => {
+                  onSelect(item);
+                  onClose();
+                }}
+                title={question}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                {isCollapsed ? (
+                  <span className="history-collapsed-index">{String(index + 1).padStart(2, '0')}</span>
+                ) : (
+                  <>
+                    <span className="history-item-question">{question}</span>
+                    <span className="history-item-meta">
+                      <time dateTime={item.createdAt || undefined}>{formatRelativeDate(item.createdAt)}</time>
+                      <span className="history-mode-badge">{item.mode === 'code' ? 'Code' : 'Explain'}</span>
+                    </span>
+                  </>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
